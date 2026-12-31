@@ -50,7 +50,7 @@ pnpm run build
 dsh plugin --profile web add .
 ```
 
-Restart the DSH host process after installing or updating the bundle. On the first recognition after entering voice mode, the plugin lazily downloads the local Chinese streaming model (~160 MB). If you mainly speak English, set **Streaming recognition language** to English under Settings → Advanced → Recognition & speech; the first English recognition then downloads the ~71 MB Kroko model. Optional ~228 MB SenseVoice model; `.part` resume and live progress in the status bar; users in mainland China can set `modelHost` to `https://hf-mirror.com`, or pre-download via `npm run prefetch` (it prefetches both Chinese and English streaming models).
+Restart the DSH host process after installing or updating the bundle. On the first recognition after entering voice mode, the plugin lazily downloads the local Chinese streaming model (~160 MB). If you mainly speak English, set **Streaming recognition language** to English under Settings → Voice Mode → Voice input; the first English recognition then downloads the ~71 MB Kroko model. Optional ~228 MB SenseVoice model; `.part` resume and live progress in the status bar; users in mainland China can set `modelHost` to `https://hf-mirror.com`, or pre-download via `npm run prefetch` (it prefetches both Chinese and English streaming models).
 
 ---
 
@@ -82,7 +82,7 @@ If the editor refuses insertion, the attachment changes during recognition, or a
 - `dsh <= 0.1.5`: Settings → Plugins → Plugin config → Voice Mode
 - `dsh >= 0.1.6-alpha`: Left sidebar **Plugins** → installed `dsh-voice-mode` → "Voice Mode" card on its detail page (on `0.1.7+`, values persist in `$DSH_HOME/voice-mode.settings.json` with `0600` permissions; to reset to defaults, replace its content with `{}` rather than deleting the file)
 
-![Redesigned 4-tab Settings Panel](https://raw.githubusercontent.com/qishuilalala/dsh-voice-mode/HEAD/plugin/dsh-voice-mode/assets/settings-panel.png)
+The settings panel now has three tabs: Voice conversation / Voice input / Read aloud. The enter/exit spoken-style prompts are under the **Read aloud** tab, below **Spoken-style prompt**.
 
 ### Settings Reference (37 Keys)
 
@@ -222,7 +222,7 @@ Xiaomi MiMo uses `POST /v1/chat/completions` audio output with an `api-key` head
 
 ### Post-ASR Replacement Rules (`asrReplacements`)
 
-Editable live in **Settings → Voice Mode → Advanced → Recognition replacements** (applies immediately), or seeded in YAML:
+Editable live in **Settings → Voice Mode → Voice input → Recognition replacements** (applies immediately), or seeded in YAML:
 
 ```yaml
 - id: voice-mode
@@ -294,8 +294,8 @@ The plugin declares only a `prepack` script (used when packaging from source); i
 | Symptom | Resolution |
 | --- | --- |
 | Clicking mic shows permission denied | Allow microphone access in the browser address bar (or iOS Settings → Safari → Microphone); non-loopback origins require `HTTPS` |
-| Model download is slow or stalls | Downloads resume automatically via `.part` files; in mainland China set `modelHost` to `https://hf-mirror.com` in Settings → Advanced |
-| Live captions show Chinese for English speech | In Settings → Voice mode → Advanced → Streaming recognition language, select `English` (downloads ~71 MB on the first English recognition; applies on the next recognition once the model is ready). Final text is still auto-detected by SenseVoice; no need to change it |
+| Model download is slow or stalls | Downloads resume automatically via `.part` files; in mainland China set `modelHost` to `https://hf-mirror.com` in Settings → Voice Mode → Voice input → Model mirror |
+| Live captions show Chinese for English speech | In Settings → Voice Mode → Voice input → Streaming recognition language, select `English` (downloads ~71 MB on the first English recognition; applies on the next recognition once the model is ready). Final text is still auto-detected by SenseVoice; no need to change it |
 | Unsure how to trigger push-to-talk | From idle, **hold the mic button directly**; for keyboard push-to-talk, enter voice mode first and hold **`Ctrl` (bottom-left `⌃ Control` on macOS, not `⌘ Command`)** for ≥220 ms until the status bar shows recording |
 | Default Edge TTS has no audio | Edge relies on Microsoft's online service; switch to offline local `vits` / `kokoro` or a configured online preset in Settings → Read-aloud (`0.7.23` and earlier are deprecated due to an upstream handshake change — upgrade to latest) |
 | Desktop Kokoro asks for Node.js | Install Node.js `>=18` on system `PATH` (or set `DSHVM_NODE`) and restart the desktop app, or switch to `vits` / `edge` |
