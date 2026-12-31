@@ -853,7 +853,10 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
                 spokenMs = (sp.samples.length / 16000) * 1000
                 vad.pop()
               }
-              const confirmMs = endpointConfirmMs(seg.lastText, spokenMs, seg.model === 'en')
+              let confirmMs = endpointConfirmMs(seg.lastText, spokenMs, seg.model === 'en')
+              // 句子级定稿保守档：最短语音块 1s；语音不足 1s 时至少再等 1s 确认，
+              // 避免短促语气词/句中停顿被过早点端（只延长确认窗口，不改阈值）。
+              if (spokenMs < 1000) confirmMs = Math.max(confirmMs, 1000)
               if (confirmMs <= 0) {
                 endpoint = true
               } else {

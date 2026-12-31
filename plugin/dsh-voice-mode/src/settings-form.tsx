@@ -458,6 +458,55 @@ function NumberField({
   )
 }
 
+function HotwordsField({
+  score,
+  field,
+  value,
+}: {
+  score: ScopeController
+  field: string
+  value: string[]
+}): React.ReactElement {
+  const asText = (v: unknown): string => (Array.isArray(v) ? v.join('\n') : '')
+  const [draft, setDraft] = useState<string>(asText(value))
+  useEffect(() => {
+    setDraft((d) => (d === asText(value) ? d : asText(value)))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value])
+  const commit = (): void => {
+    const seen = new Set<string>()
+    const terms: string[] = []
+    for (const raw of draft.split(/[\n,，]+/)) {
+      const term = raw.trim().replace(/\s+/g, ' ').slice(0, 120)
+      if (!term) continue
+      const key = term.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      terms.push(term)
+      if (terms.length >= 200) break
+    }
+    void score.set(field, terms)
+  }
+  return (
+    <textarea
+      style={{ ...inputStyle, minHeight: 72, resize: 'vertical', lineHeight: '18px' }}
+      aria-label={tr(`${field}Label` as TKey)}
+      rows={3}
+      value={draft}
+      placeholder={tr('llmCorrectProgrammingHotwordsPlaceholder')}
+      spellCheck={false}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault()
+          commit()
+        }
+      }}
+    />
+  )
+}
+
 function TextField({
   score,
   field,
@@ -3246,6 +3295,38 @@ export function VoiceSettingsCard({
                     placeholder={tr('llmCorrectReasoningEffortPlaceholder')}
                   />
                 </Row>
+                {typeof value.llmCorrectTimeoutSec === 'number' ? (
+                  <Row name="llmCorrectTimeoutSec" desc={tr('descLlmCorrectTimeoutSec')}>
+                    <SegGroup
+                      score={scope}
+                      field="llmCorrectTimeoutSec"
+                      value={value.llmCorrectTimeoutSec}
+                      options={[
+                        { v: 10, label: tr('llmCorrectTimeoutSec10') },
+                        { v: 30, label: tr('llmCorrectTimeoutSec30') },
+                        { v: 60, label: tr('llmCorrectTimeoutSec60') },
+                      ]}
+                    />
+                  </Row>
+                ) : null}
+                {typeof value.llmCorrectProgrammingDomain === 'boolean' ? (
+                  <Row name="llmCorrectProgrammingDomain" desc={tr('descLlmCorrectProgrammingDomain')}>
+                    <CheckRow
+                      field="llmCorrectProgrammingDomain"
+                      checked={value.llmCorrectProgrammingDomain === true}
+                      score={scope}
+                    />
+                  </Row>
+                ) : null}
+                {value.llmCorrectProgrammingDomain === true ? (
+                  <Row name="llmCorrectProgrammingHotwords" desc={tr('descLlmCorrectProgrammingHotwords')}>
+                    <HotwordsField
+                      score={scope}
+                      field="llmCorrectProgrammingHotwords"
+                      value={(value.llmCorrectProgrammingHotwords as string[] | undefined) ?? []}
+                    />
+                  </Row>
+                ) : null}
                 <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="echoGateDb" desc={tr('descEchoGate')}>
                   <NumberField score={scope} field="echoGateDb" value={value.echoGateDb ?? 6} min={3} max={12} step={1} />

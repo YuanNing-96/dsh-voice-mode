@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "cfc556b";
+globalThis.__DSHVM_BUILD_TAG__ = "f8dd7bb";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -773,6 +773,11 @@ var SPEECH_RMS = 0.015;
 var LEVEL_CEILING = 0.25;
 var MAX_SEGMENT_MS = 3e4;
 var MIN_SPEECH_MS = 250;
+var CHUNK_MAX_MS = 12e3;
+var CHUNK_FORCE_SEARCH_MS = 11500;
+var CHUNK_FORCE_QUIET_MS = 100;
+var CHUNK_MIN_SPEECH_MS = 1e3;
+var CHUNK_MIN_GRACE_MS = 1e3;
 var PRE_PAD_MS = 250;
 var PRE_ROLL_MS = 2e3;
 var PARTIAL_INTERVAL_MS = 100;
@@ -803,6 +808,7 @@ function createAsrEngine(settings, sessionId) {
   };
   const transcriptListeners = /* @__PURE__ */ new Set();
   const partialListeners = /* @__PURE__ */ new Set();
+  const discardListeners = /* @__PURE__ */ new Set();
   const speechStartListeners = /* @__PURE__ */ new Set();
   const emitSpeechStart = (fresh) => {
     for (const fn of speechStartListeners) {
@@ -859,6 +865,19 @@ function createAsrEngine(settings, sessionId) {
   let resetGate = Promise.resolve();
   let resettingSession;
   let segmentEpoch = 0;
+  const notifySegmentDiscard = (epoch) => {
+    for (const fn of discardListeners) {
+      try {
+        fn(epoch);
+      } catch {
+      }
+    }
+  };
+  const discardEpoch = () => {
+    const old = segmentEpoch;
+    segmentEpoch++;
+    notifySegmentDiscard(old);
+  };
   let discardGen = 0;
   let finalizeSeq = 0;
   let nextEmitSeq = 1;
@@ -914,7 +933,7 @@ function createAsrEngine(settings, sessionId) {
       pendingFinals.delete(nextEmitSeq);
       nextEmitSeq++;
       if (item && item.discardGen === discardGen && (active || draining)) {
-        emit(transcriptListeners, item.text, draining ? { force: false, flushed: true } : item.meta);
+        emit(transcriptListeners, item.text, draining ? { ...item.meta ?? {}, force: false, flushed: true } : item.meta);
       }
     }
   };
@@ -1063,7 +1082,7 @@ function createAsrEngine(settings, sessionId) {
       if (state === "wake" && wakeEnabled) {
         uploadedSamples = Math.max(uploadedSamples, from2 + samples.length);
         partialFailStreak = 0;
-        emit(partialListeners, out.text ?? "");
+        emit(partialListeners, out.text ?? "", { epoch });
         if (matchWakeWord(out.text ?? "", wakeWord)) {
           wakeConsumed = true;
           speechActive = true;
@@ -1078,7 +1097,7 @@ function createAsrEngine(settings, sessionId) {
       if (out.isSpeech !== void 0) deliverIsSpeech(out.isSpeech);
       if (epoch !== segmentEpoch || !active) return;
       if (state === "loading-model") setState("speech");
-      emit(partialListeners, wakeConsumed ? stripWakePrefix(out.text ?? "", wakeWord) : out.text ?? "");
+      emit(partialListeners, wakeConsumed ? stripWakePrefix(out.text ?? "", wakeWord) : out.text ?? "", { epoch });
       if (config.backchannelYield !== false && // 默认 true（I10 豁免）；显式 false 时跳过
       speechActive && (config.isPlaying?.() ?? false) && matchBackchannel(out.text ?? "", segmentEnglish)) {
         yieldedSegment = true;
@@ -1182,7 +1201,8 @@ function createAsrEngine(settings, sessionId) {
   const clearWakeSegment = () => {
     partialFailStreak = 0;
     detectFailStreak = 0;
-    const wakeEpoch = segmentEpoch++;
+    const wakeEpoch = segmentEpoch;
+    discardEpoch();
     segment = [];
     segmentMs = 0;
     speechMs = 0;
@@ -1217,11 +1237,12 @@ function createAsrEngine(settings, sessionId) {
     const settle = (item) => {
       if (settled) return;
       settled = true;
+      if (!item || !item.text) notifySegmentDiscard(epochSnapshot);
       settleFinal(mySeq, item ? { ...item, discardGen: discardSnapshot } : null);
     };
     const canSettle = () => (active || draining) && discardGen === discardSnapshot;
     const canRead = (res) => canSettle() || res.status === 200 && lateFinals.get(mySeq)?.generation === discardSnapshot;
-    const meta = flushed ? { force: forcePending, flushed: true } : { force: forcePending };
+    const meta = flushed ? { force: forcePending, flushed: true, epoch: epochSnapshot } : { force: forcePending, epoch: epochSnapshot };
     const consumedWake = wakeConsumed;
     wakeConsumed = false;
     const wasSalvaged = salvagedSegment;
@@ -1542,7 +1563,7 @@ function createAsrEngine(settings, sessionId) {
         if (uploadedSamples > 0) {
           const trimmedEpoch = segmentEpoch;
           uploadedSamples = 0;
-          segmentEpoch++;
+          discardEpoch();
           void resetHostStream(trimmedEpoch);
         }
       }
@@ -1592,7 +1613,7 @@ function createAsrEngine(settings, sessionId) {
         segmentMs += durationMs;
         silenceMs = 0;
         segment.push(data);
-        if (segmentMs > MAX_SEGMENT_MS) finalizeSegment();
+        if (segmentMs >= (wakeEnabled ? MAX_SEGMENT_MS : CHUNK_MAX_MS)) finalizeSegment();
       }
     } else if (speechActive && config.isPlaying?.()) {
       finalizeSegment(true);
@@ -1604,11 +1625,14 @@ function createAsrEngine(settings, sessionId) {
       segmentMs += durationMs;
       silenceMs += durationMs;
       segment.push(data);
-      if (silenceMs > config.silenceMs) {
+      if (!wakeEnabled && segmentMs >= CHUNK_FORCE_SEARCH_MS && silenceMs >= CHUNK_FORCE_QUIET_MS) {
+        finalizeSegment();
+      } else if (silenceMs > config.silenceMs && silenceMs > (!wakeEnabled && config.silenceMs >= CHUNK_MIN_SPEECH_MS && config.silenceMs <= 1200 && speechMs < CHUNK_MIN_SPEECH_MS ? config.silenceMs + CHUNK_MIN_GRACE_MS : config.silenceMs)) {
         if (speechMs >= MIN_SPEECH_MS) {
           finalizeSegment();
         } else {
-          const noiseEpoch = segmentEpoch++;
+          const noiseEpoch = segmentEpoch;
+          discardEpoch();
           segment = [];
           speechActive = false;
           salvagedSegment = false;
@@ -1773,7 +1797,7 @@ function createAsrEngine(settings, sessionId) {
   const stopRecorder = async () => {
     const myCtx = audioCtx;
     inFlush = true;
-    segmentEpoch++;
+    discardEpoch();
     discardGen++;
     forgetFinals();
     forcePending = false;
@@ -1886,7 +1910,7 @@ function createAsrEngine(settings, sessionId) {
       stopRequested = false;
       startSeq++;
       const myStartSeq = startSeq;
-      segmentEpoch++;
+      discardEpoch();
       discardGen++;
       forgetFinals();
       partialFailStreak = 0;
@@ -2021,7 +2045,8 @@ function createAsrEngine(settings, sessionId) {
       if (!active || holdActive) return;
       holdActive = true;
       holdTrimmed = false;
-      const previousEpoch = segmentEpoch++;
+      const previousEpoch = segmentEpoch;
+      discardEpoch();
       if (segment.length > 0) void resetHostStream(previousEpoch);
       beginSegment();
       wakeConsumed = false;
@@ -2044,7 +2069,7 @@ function createAsrEngine(settings, sessionId) {
       setState("speech");
     },
     discardSegment() {
-      segmentEpoch++;
+      discardEpoch();
       const myEpoch = segmentEpoch;
       discardGen++;
       forgetFinals();
@@ -2110,7 +2135,7 @@ function createAsrEngine(settings, sessionId) {
       holdActive = false;
       if (cancel) {
         const cancelledEpoch = segmentEpoch;
-        segmentEpoch++;
+        discardEpoch();
         holdTrimmed = false;
         segment = [];
         uploadedSamples = 0;
@@ -2159,6 +2184,12 @@ function createAsrEngine(settings, sessionId) {
       partialListeners.add(fn);
       return () => {
         partialListeners.delete(fn);
+      };
+    },
+    onSegmentDiscard(fn) {
+      discardListeners.add(fn);
+      return () => {
+        discardListeners.delete(fn);
       };
     },
     onSpeechStart(fn) {
@@ -2687,6 +2718,9 @@ var zh = {
   descLlmCorrectProvider: "llmCorrect \u4E13\u7528 provider\uFF08\u4E0E model \u540C\u65F6\u586B\u5199\u624D\u751F\u6548\uFF1B\u90FD\u7559\u7A7A\u5219\u6CBF\u7528\u5BBF\u4E3B\u9ED8\u8BA4\u6A21\u578B\uFF09\u3002\u53EA\u5F71\u54CD\u8BED\u97F3\u7EA0\u9519\uFF0C\u4E0D\u6539\u4E3B\u5BF9\u8BDD\u6A21\u578B",
   descLlmCorrectModel: "llmCorrect \u4E13\u7528\u6A21\u578B id\uFF08\u4E0E provider \u540C\u65F6\u586B\u5199\u624D\u751F\u6548\uFF1B\u53EF\u586B\u8F7B\u91CF\u5FEB\u901F\u6A21\u578B\u4EE5\u7F29\u77ED\u53D1\u9001\u524D\u7B49\u5F85\uFF09",
   descLlmCorrectReasoningEffort: "\u7EA0\u9519\u4E13\u7528\u63A8\u7406\u5F3A\u5EA6\uFF08provider \u5B9A\u4E49\uFF0C\u5982 low/medium/high/max\uFF1B\u7559\u7A7A\u7528\u6A21\u578B\u9ED8\u8BA4\uFF1B\u5355\u72EC\u586B\u5199\u4E5F\u4F1A\u7528\u4E8E\u7EA0\u9519\uFF09",
+  descLlmCorrectTimeoutSec: "LLM \u7EA0\u9519\u6700\u591A\u7B49\u5F85\u591A\u4E45\uFF0810 / 30 / 60 \u79D2\uFF0C\u9ED8\u8BA4 10\uFF09\uFF1B\u8D85\u65F6\u81EA\u52A8\u6309\u539F\u6587\u53D1\u9001\u3002\u5BF9\u4E4B\u540E\u7684\u7EA0\u9519\u8BF7\u6C42\u7ACB\u5373\u751F\u6548",
+  descLlmCorrectProgrammingDomain: "\u5F00\u542F\u540E\uFF0C\u5F53\u8349\u7A3F\u660E\u663E\u4E0E\u7F16\u7A0B\u6709\u5173\u65F6\uFF0C\u5728\u56FA\u5B9A\u7EA0\u9519\u63D0\u793A\u8BCD\u540E\u9644\u52A0\u5185\u7F6E\u7684\u7F16\u7A0B\u9886\u57DF\u8BF4\u660E\uFF1B\u9ED8\u8BA4\u5173\u95ED\uFF0C\u4E0D\u4FEE\u6539\u57FA\u7840\u63D0\u793A\u8BCD",
+  descLlmCorrectProgrammingHotwords: "LLM \u7EA0\u9519\u65F6\u4F18\u5148\u53C2\u8003\u7684\u7F16\u7A0B\u70ED\u8BCD\uFF08\u6BCF\u884C\u4E00\u4E2A\uFF09\u3002\u4EC5\u5728\u7F16\u7A0B\u9886\u57DF\u63D0\u793A\u5F00\u542F\u65F6\u4F7F\u7528\uFF1B\u65E0\u5185\u7F6E\u70ED\u8BCD\uFF0C\u7559\u7A7A\u5219\u53EA\u7528\u9886\u57DF\u8BF4\u660E",
   descNoiseSuppression: "\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F\u65F6\u5411\u6D4F\u89C8\u5668\u8BF7\u6C42\u566A\u58F0\u6291\u5236\uFF08\u9ED8\u8BA4\u5F00\u542F\uFF1B\u9AD8\u5E95\u566A\u73AF\u5883\u5B9E\u6D4B\u53EF\u628A\u5E95\u566A\u964D\u4F4E\u4E00\u4E2A\u6570\u91CF\u7EA7\uFF09\u3002\u5F00\u542F\u4F1A\u6539\u53D8\u91C7\u96C6\u94FE\u8DEF\u7EBF\u6027\u56DE\u58F0\u8DEF\u5F84\uFF1B\u5916\u653E/\u81EA\u7814 AEC \u73AF\u5883\u5982\u51FA\u73B0\u81EA\u6253\u65AD\u6216\u56DE\u58F0\u95EE\u9898\u8BF7\u5173\u95ED\u3002\u4E0B\u6B21\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F\u751F\u6548",
   descYieldMs: "\u8BA9\u4F4D\u8BED\u4E49\u89E6\u53D1\u540E\u7B49\u5F85\u65F6\u957F\uFF08\u6BEB\u79D2\uFF0C500-3000\uFF0C\u9ED8\u8BA4 1500\uFF1B\u7A97\u53E3\u5185\u7528\u6237\u771F\u8981\u8BF4\u5219\u539F hardBreak \u63A5\u7BA1\uFF0C\u7A97\u53E3\u5230\u70B9\u81EA\u52A8\u6062\u590D\u64AD\u653E\uFF09\u3002\u4EC5\u300C\u6309\u4F4F\u8BF4\u8BDD\u300D\u6A21\u5F0F\u64AD\u653E\u671F\u53EF\u89E6\u53D1",
   descMode: "\u4EA4\u4E92\u6A21\u5F0F\uFF08toggle \u6301\u7EED\u8046\u542C+\u9759\u97F3\u65AD\u53E5 / hold \u6309\u4F4F\u8BF4\u8BDD / once \u8BF4\u5B8C\u4E00\u6BB5\u3001\u7B49\u56DE\u590D\u6717\u8BFB\u5B8C\u518D\u81EA\u52A8\u9000\u51FA\uFF09",
@@ -2773,6 +2807,13 @@ var zh = {
   // Issue #15 批 1 / ADR-0012：打断语音抢救（行标题键）。
   bargeInSalvageLabel: "\u6253\u65AD\u8BED\u97F3\u62A2\u6551",
   llmCorrectLabel: "LLM \u7EA0\u9519",
+  llmCorrectTimeoutSecLabel: "LLM \u7EA0\u9519\u7B49\u5F85\u4E0A\u9650",
+  llmCorrectTimeoutSec10: "10 \u79D2\uFF08\u9ED8\u8BA4\uFF09",
+  llmCorrectTimeoutSec30: "30 \u79D2",
+  llmCorrectTimeoutSec60: "60 \u79D2",
+  llmCorrectProgrammingDomainLabel: "\u7F16\u7A0B\u9886\u57DF\u63D0\u793A",
+  llmCorrectProgrammingHotwordsLabel: "\u7F16\u7A0B\u70ED\u8BCD",
+  llmCorrectProgrammingHotwordsPlaceholder: "\u6BCF\u884C\u4E00\u4E2A\u70ED\u8BCD",
   llmCorrectProviderLabel: "\u7EA0\u9519\u6A21\u578B Provider",
   llmCorrectModelLabel: "\u7EA0\u9519\u6A21\u578B",
   llmCorrectReasoningEffortLabel: "\u7EA0\u9519\u63A8\u7406\u5F3A\u5EA6",
@@ -3153,6 +3194,9 @@ var en = {
   descLlmCorrectProvider: "Provider dedicated to llmCorrect (used only when both provider and model are filled; leave both empty to use the host default model). Does not change the main conversation model",
   descLlmCorrectModel: "Model id dedicated to llmCorrect (used only with a provider; a fast lightweight model shortens the pre-send wait)",
   descLlmCorrectReasoningEffort: "Optional reasoning effort for correction (provider-defined, e.g. low/medium/high/max; empty uses the model default; also applies when set alone)",
+  descLlmCorrectTimeoutSec: "Maximum wait for LLM correction (10 / 30 / 60 seconds; default 10). On timeout the original text is sent. Applies to later correction requests immediately",
+  descLlmCorrectProgrammingDomain: "When on, and the draft is clearly about programming, append the built-in programming domain hint after the fixed LLM correction prompt. Off by default; does not change the base prompt",
+  descLlmCorrectProgrammingHotwords: "Programming terms to prefer during LLM correction (one per line). Used only when the programming domain hint is on. No built-in list; empty uses the domain hint only",
   descNoiseSuppression: "Request browser noise suppression (getUserMedia noiseSuppression) when entering voice mode (on by default; real-device data shows an order-of-magnitude lower noise floor). It changes the capture chain linear echo path; turn it off if you use speakers or custom AEC and see self-interrupts/echo. Applies on the next voice-mode entry",
   descYieldMs: "How long (ms) to drop frames after a yield trigger (500-3000, default 1500; within the window the existing hardBreak takes over if the user really wants to speak; auto-resume after the window expires). Hold-to-talk mode only, during playback",
   descMode: "Interaction mode (toggle: continuous listen + auto-send / hold: press to talk / once: one utterance, then exit after the reply is read aloud)",
@@ -3231,6 +3275,13 @@ var en = {
   // Issue #15 batch 1 / ADR-0012: barge-in speech salvage (row title key).
   bargeInSalvageLabel: "Barge-in speech salvage",
   llmCorrectLabel: "LLM correction",
+  llmCorrectTimeoutSecLabel: "LLM correction timeout",
+  llmCorrectTimeoutSec10: "10 s (default)",
+  llmCorrectTimeoutSec30: "30 s",
+  llmCorrectTimeoutSec60: "60 s",
+  llmCorrectProgrammingDomainLabel: "Programming domain hint",
+  llmCorrectProgrammingHotwordsLabel: "Programming hotwords",
+  llmCorrectProgrammingHotwordsPlaceholder: "One term per line",
   llmCorrectProviderLabel: "Correction model provider",
   llmCorrectModelLabel: "Correction model",
   llmCorrectReasoningEffortLabel: "Correction reasoning effort",
@@ -3470,6 +3521,73 @@ function insertFinal(actions, text, attachments) {
   }
 }
 
+// src/voice-draft.ts
+function makeVoiceDraftState() {
+  return { pending: /* @__PURE__ */ new Map(), shown: "", floor: -1 };
+}
+function voiceOverlayText(pending) {
+  return [...pending.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => String(text ?? "").trim()).filter(Boolean).join(" ");
+}
+function voiceReconcile(state, draft) {
+  if (state.shown !== "" && String(draft ?? "") === "") {
+    let max = state.floor;
+    for (const epoch of state.pending.keys()) if (epoch > max) max = epoch;
+    state.floor = max;
+    state.pending.clear();
+    state.shown = "";
+  }
+}
+function voiceBaseText(draft, shown) {
+  let base = String(draft ?? "");
+  if (shown) {
+    if (base.endsWith(shown)) {
+      base = base.slice(0, base.length - shown.length);
+    } else {
+      const idx = base.lastIndexOf(shown);
+      if (idx >= 0) base = base.slice(0, idx) + base.slice(idx + shown.length);
+    }
+  }
+  return base.replace(/\s+$/, "");
+}
+function voiceRender(state, draft, finalText) {
+  const base = voiceBaseText(draft, state.shown);
+  const overlay = voiceOverlayText(state.pending);
+  state.shown = overlay;
+  return [base, String(finalText ?? "").trim(), overlay].filter(Boolean).join(" ");
+}
+function voiceApplyPartial(state, draft, epoch, text) {
+  voiceReconcile(state, draft);
+  if (!Number.isFinite(epoch) || epoch <= state.floor) return draft;
+  const clean2 = String(text ?? "").trim();
+  if (clean2) state.pending.set(epoch, clean2);
+  else state.pending.delete(epoch);
+  return voiceRender(state, draft, "");
+}
+function voiceApplyFinal(state, draft, epoch, text) {
+  voiceReconcile(state, draft);
+  if (!Number.isFinite(epoch) || epoch <= state.floor) return draft;
+  for (const key of [...state.pending.keys()]) if (key < epoch) state.pending.delete(key);
+  state.pending.delete(epoch);
+  const next = voiceRender(state, draft, text);
+  state.floor = Math.max(state.floor, epoch);
+  return next;
+}
+function voiceApplyDrop(state, draft, epoch) {
+  voiceReconcile(state, draft);
+  if (!Number.isFinite(epoch) || epoch <= state.floor) return draft;
+  for (const key of [...state.pending.keys()]) if (key <= epoch) state.pending.delete(key);
+  const next = voiceRender(state, draft, "");
+  state.floor = Math.max(state.floor, epoch);
+  return next;
+}
+function voiceApplyDiscard(state, draft, epoch) {
+  voiceReconcile(state, draft);
+  if (!Number.isFinite(epoch) || epoch <= state.floor) return draft;
+  if (!state.pending.has(epoch)) return draft;
+  state.pending.delete(epoch);
+  return voiceRender(state, draft, "");
+}
+
 // src/effective-pending.ts
 var NEXT_ENTRY_FIELD_SPECS = [
   { key: "interruptLevel", label: "interruptLevelLabel" },
@@ -3665,7 +3783,7 @@ var RENEW_WHILE_HIDDEN = true;
 var IDLE_USER_ACTIVITY_CAP_MS = 2 * 60 * 60 * 1e3;
 function idleBusy(input) {
   if (input.hidden && !RENEW_WHILE_HIDDEN) return false;
-  return input.playing || input.turn === "agent-speaking" || input.running;
+  return input.playing || input.turn === "agent-speaking" || input.running || input.speaking === true;
 }
 function idleAction(input) {
   if (input.busy && input.sinceUserActivityMs <= IDLE_USER_ACTIVITY_CAP_MS) return "renew";
@@ -5100,6 +5218,50 @@ function NumberField({
       }
     )
   ] });
+}
+function HotwordsField({
+  score,
+  field,
+  value
+}) {
+  const asText = (v) => Array.isArray(v) ? v.join("\n") : "";
+  const [draft, setDraft] = (0, import_react2.useState)(asText(value));
+  (0, import_react2.useEffect)(() => {
+    setDraft((d) => d === asText(value) ? d : asText(value));
+  }, [value]);
+  const commit = () => {
+    const seen = /* @__PURE__ */ new Set();
+    const terms = [];
+    for (const raw of draft.split(/[\n,，]+/)) {
+      const term = raw.trim().replace(/\s+/g, " ").slice(0, 120);
+      if (!term) continue;
+      const key = term.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      terms.push(term);
+      if (terms.length >= 200) break;
+    }
+    void score.set(field, terms);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    "textarea",
+    {
+      style: { ...inputStyle, minHeight: 72, resize: "vertical", lineHeight: "18px" },
+      "aria-label": t(`${field}Label`),
+      rows: 3,
+      value: draft,
+      placeholder: t("llmCorrectProgrammingHotwordsPlaceholder"),
+      spellCheck: false,
+      onChange: (e) => setDraft(e.target.value),
+      onBlur: commit,
+      onKeyDown: (e) => {
+        if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+          e.preventDefault();
+          commit();
+        }
+      }
+    }
+  );
 }
 function TextField({
   score,
@@ -7354,6 +7516,35 @@ function VoiceSettingsCard({
               placeholder: t("llmCorrectReasoningEffortPlaceholder")
             }
           ) }),
+          typeof value.llmCorrectTimeoutSec === "number" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectTimeoutSec", desc: t("descLlmCorrectTimeoutSec"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            SegGroup,
+            {
+              score: scope,
+              field: "llmCorrectTimeoutSec",
+              value: value.llmCorrectTimeoutSec,
+              options: [
+                { v: 10, label: t("llmCorrectTimeoutSec10") },
+                { v: 30, label: t("llmCorrectTimeoutSec30") },
+                { v: 60, label: t("llmCorrectTimeoutSec60") }
+              ]
+            }
+          ) }) : null,
+          typeof value.llmCorrectProgrammingDomain === "boolean" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectProgrammingDomain", desc: t("descLlmCorrectProgrammingDomain"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            CheckRow,
+            {
+              field: "llmCorrectProgrammingDomain",
+              checked: value.llmCorrectProgrammingDomain === true,
+              score: scope
+            }
+          ) }) : null,
+          value.llmCorrectProgrammingDomain === true ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectProgrammingHotwords", desc: t("descLlmCorrectProgrammingHotwords"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            HotwordsField,
+            {
+              score: scope,
+              field: "llmCorrectProgrammingHotwords",
+              value: value.llmCorrectProgrammingHotwords ?? []
+            }
+          ) }) : null,
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("segTuning") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "echoGateDb", desc: t("descEchoGate"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "echoGateDb", value: value.echoGateDb ?? 6, min: 3, max: 12, step: 1 }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "backchannelYield", desc: t("descBackchannelYield"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "backchannelYield", checked: value.backchannelYield !== false, score: scope }) }),
@@ -8527,6 +8718,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     // Issue #15 批 1 / ADR-0012：打断语音抢救默认 true（与 VOICE_SETTINGS_DEFAULTS 对齐）。
     bargeInSalvage: true,
     llmCorrect: false,
+    llmCorrectTimeoutSec: 10,
     // Issue #93：采集端降噪（默认开；下次进入语音模式生效）。
     noiseSuppression: true,
     yieldMs: 1500,
@@ -9880,6 +10072,7 @@ function MicButton({
     // Issue #15 批 1 / ADR-0012：打断语音抢救默认 true。
     bargeInSalvage: true,
     llmCorrect: false,
+    llmCorrectTimeoutSec: 10,
     // Issue #93：采集端降噪（默认开）。
     noiseSuppression: true,
     yieldMs: 1500,
@@ -9948,6 +10141,7 @@ function MicButton({
         // Issue #15 批 1 / ADR-0012：打断语音抢救透传（同 backchannelYield 模式）。
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
+        llmCorrectTimeoutSec: c.llmCorrectTimeoutSec === 30 || c.llmCorrectTimeoutSec === 60 ? c.llmCorrectTimeoutSec : 10,
         // Issue #93：默认开；仅显式 false 才关闭（恢复 AEC 线性路径）。
         noiseSuppression: c.noiseSuppression !== false,
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
@@ -9982,6 +10176,7 @@ function MicButton({
     playing: bus.ui.playing,
     turn: bus.ui.turn,
     running: runningRef.current,
+    speaking: bus.ui.state === "speech" || bus.ui.state === "transcribing" || bus.ui.state === "loading-model",
     hidden: document.hidden
   });
   const clearIdle = () => {
@@ -10055,6 +10250,7 @@ function MicButton({
       if (localRef.current !== "on") return;
       if (bus.activeSessionId !== sid) {
         setLocalMode("off");
+        voiceStateRef.current = makeVoiceDraftState();
         clearIdle();
         cancelPendingSubmit();
         cancelAutoSend();
@@ -10080,6 +10276,7 @@ function MicButton({
         bus.resetTelemetry();
         bus.setUi({ state: "idle", partial: "", levels: [], botLevels: [], error: null, model: null, ttsNotice: null, isSpeech: void 0 });
       }
+      if (idleWarnActiveRef.current && (bus.ui.playing || bus.ui.turn === "agent-speaking")) resetIdle();
     });
   }, [bus]);
   const cancelPendingSubmit = () => {
@@ -10102,12 +10299,13 @@ function MicButton({
     const hint = t("correctFixing");
     bus.setUi({ notice: hint });
     try {
+      const serverTimeoutSec = bootNow().llmCorrectTimeoutSec === 60 ? 60 : bootNow().llmCorrectTimeoutSec === 30 ? 30 : 10;
       const r = await fetch(`${location.origin}${BASE_PATH2}/correct`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text, lang: activeLocale() === "en" ? "en" : "zh" }),
-        signal: AbortSignal.timeout(12e3)
-        // 上限 12s——超时按原文发，不等纠错
+        // 客户端兜底 = 服务端档位 + 10s，保证不会比服务端更早放弃；超时仍按原文发。
+        signal: AbortSignal.timeout(serverTimeoutSec * 1e3 + 1e4)
       });
       if (bus.ui.notice === hint) bus.setUi({ notice: null });
       if (!r.ok) return text;
@@ -10814,6 +11012,7 @@ function MicButton({
     pendingHoldReleaseRef.current = false;
     clearHoldExit();
     setLocalMode("off");
+    voiceStateRef.current = makeVoiceDraftState();
     hostEnteredRef.current = false;
     clearOnce();
     clearIdle();
@@ -10859,6 +11058,7 @@ function MicButton({
     micReadyRef.current = false;
     hostEnteredRef.current = false;
     setLocalMode("pending");
+    voiceStateRef.current = makeVoiceDraftState();
     const myEnter = ++enterEpochRef.current;
     try {
       const entered = await bus.enter(sid);
@@ -11174,6 +11374,35 @@ function MicButton({
       let spokenAttachments;
       let speechStartSeen = false;
       let preview;
+      const writeSegmentedDraft = (next) => {
+        const actions = actionsRef.current;
+        if (typeof actions?.setDraft !== "function") return false;
+        try {
+          actions.setDraft(next);
+        } catch {
+          return false;
+        }
+        const liveRefreshed = refreshLiveInput();
+        const liveAfter = readLiveInput();
+        if (!liveRefreshed) {
+          draftRef.current = next;
+          noteDraftRevision();
+        }
+        if (liveRefreshed) recordOwnDraftRevision();
+        const tail = voiceStateRef.current.shown;
+        if (tail && liveRefreshed && liveAfter && draftRef.current.endsWith(tail)) {
+          lastPartialRef.current = tail;
+          preview = { draft: draftRef.current, tail, rev: liveAfter.rev, token: liveAfter.token };
+          currentPreviewRef.current = { sid, preview };
+          syncPendingIdentityRevision();
+          syncHeldDraftRevision();
+        } else {
+          lastPartialRef.current = "";
+          preview = void 0;
+          if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null;
+        }
+        return true;
+      };
       let heldDraft = null;
       let heldDraftIdentity;
       const syncHeldDraftRevision = () => {
@@ -11203,6 +11432,7 @@ function MicButton({
         if (engineRef.current !== engine) return;
         refreshLiveInput();
         bus.setUi({ state: s });
+        if (s === "speech" || s === "transcribing" || s === "loading-model") resetIdle();
         if (s === "speech") {
           if (!speechStartSeen && !engine.holding && !engine.hasPendingFinals?.()) {
             spokenAttachments = attachmentsRef.current;
@@ -11236,7 +11466,7 @@ function MicButton({
             }
             if (current.state === "speech") return;
             if (pendingFinals) return;
-            if (lastPartialRef.current) {
+            if (lastPartialRef.current && voiceStateRef.current.shown === "") {
               const written = preview;
               lastPartialRef.current = "";
               preview = void 0;
@@ -11300,7 +11530,7 @@ function MicButton({
       engine.onNotice((key) => {
         if (engineRef.current !== engine) return;
         if (key === "backchannelDropped") {
-          if (lastPartialRef.current) {
+          if (lastPartialRef.current && voiceStateRef.current.shown === "") {
             const written = preview;
             lastPartialRef.current = "";
             preview = void 0;
@@ -11317,7 +11547,7 @@ function MicButton({
         const next = cur.length < WAVE_BARS ? [...cur, l] : [...cur.slice(1), l];
         bus.setUi({ levels: next });
       });
-      engine.onPartial((text) => {
+      engine.onPartial((text, meta) => {
         if (engineRef.current !== engine || onceRef.current) return;
         const hasLivePartial = refreshLiveInput();
         autoSendBlockedFor(sidRef.current);
@@ -11327,6 +11557,7 @@ function MicButton({
           if (engineRef.current?.state === "speech") cancelAutoSend({ keepPending: true });
           return;
         }
+        resetIdle();
         if (submitInFlightRef.current) {
           if (draftRef.current === "") submitInFlightRef.current = false;
           else return;
@@ -11358,7 +11589,8 @@ function MicButton({
             }
           }
         }
-        const composed = composeDraft(draftRef.current, lastPartialRef.current, text);
+        const segmented = typeof meta?.epoch === "number" && !shouldSkipDraftWriteback(quoteRef.current, attachRef.current) && !editingLocked() && !stashedSessionDrafts.has(sid);
+        const composed = segmented ? voiceApplyPartial(voiceStateRef.current, draftRef.current, meta.epoch, text) : composeDraft(draftRef.current, lastPartialRef.current, text);
         if (!composed) return;
         if (shouldSkipDraftWriteback(quoteRef.current, attachRef.current) || editingLocked() || stashedSessionDrafts.has(sid)) return;
         try {
@@ -11371,10 +11603,44 @@ function MicButton({
           }
           const writtenDraft = draftRef.current;
           if (liveRefreshed) recordOwnDraftRevision();
-          const tail = text.trim();
+          const tail = segmented ? voiceStateRef.current.shown : text.trim();
           if (liveRefreshed && liveAfter && writtenDraft.endsWith(tail)) {
             lastPartialRef.current = tail;
             preview = { draft: writtenDraft, tail, rev: liveAfter.rev, token: liveAfter.token };
+            currentPreviewRef.current = { sid, preview };
+            syncPendingIdentityRevision();
+            syncHeldDraftRevision();
+          } else {
+            lastPartialRef.current = "";
+            preview = void 0;
+            if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null;
+          }
+        } catch {
+        }
+      });
+      engine.onSegmentDiscard?.((epoch) => {
+        if (engineRef.current !== engine || onceRef.current) return;
+        if (shouldSkipDraftWriteback(quoteRef.current, attachRef.current) || editingLocked() || stashedSessionDrafts.has(sid) || !refreshLiveInput()) {
+          voiceStateRef.current = makeVoiceDraftState();
+          return;
+        }
+        const next = voiceApplyDiscard(voiceStateRef.current, draftRef.current, epoch);
+        if (next === draftRef.current) return;
+        const partialActions = actionsRef.current;
+        if (typeof partialActions?.setDraft !== "function") return;
+        try {
+          partialActions.setDraft(next);
+          const liveRefreshed = refreshLiveInput();
+          const liveAfter = readLiveInput();
+          if (!liveRefreshed) {
+            draftRef.current = next;
+            noteDraftRevision();
+          }
+          if (liveRefreshed) recordOwnDraftRevision();
+          const tail = voiceStateRef.current.shown;
+          if (tail && liveRefreshed && liveAfter && draftRef.current.endsWith(tail)) {
+            lastPartialRef.current = tail;
+            preview = { draft: draftRef.current, tail, rev: liveAfter.rev, token: liveAfter.token };
             currentPreviewRef.current = { sid, preview };
             syncPendingIdentityRevision();
             syncHeldDraftRevision();
@@ -11402,10 +11668,22 @@ function MicButton({
         resetIdle();
         submitInFlightRef.current = false;
         const hasLiveInput = refreshLiveInput();
+        const segmentedEpoch = typeof meta?.epoch === "number" ? meta.epoch : void 0;
+        const segmented = segmentedEpoch !== void 0 && hasLiveInput && !shouldSkipDraftWriteback(quoteRef.current, attachRef.current) && !editingLocked() && !stashedSessionDrafts.has(sid);
+        if (!segmented) voiceStateRef.current = makeVoiceDraftState();
         const guardAtEntry = autoSendBlockedFor(sid);
         bus.setUi({ partial: "" });
         if (!trimmed) {
-          if (written && meta?.force) {
+          if (segmented && segmentedEpoch !== void 0) {
+            const next = voiceApplyDrop(voiceStateRef.current, draftRef.current, segmentedEpoch);
+            if (next !== draftRef.current) writeSegmentedDraft(next);
+            if (voiceStateRef.current.shown === "") {
+              lastPartialRef.current = "";
+              preview = void 0;
+              if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null;
+            }
+          }
+          if (!segmented && written && meta?.force) {
             if (!removeWrittenTail(written)) {
               cancelAutoSend();
               heldDraft = null;
@@ -11460,12 +11738,19 @@ function MicButton({
         const steerOverlap = bus.beginSteer && bus.endSteer && bus.steerPending ? bus.steerPending(sid) === true : steerPendingRef.current?.sid === sid;
         const activeSpeech = engine.hasActiveSpeech?.() === true;
         if (!engine.holding && !engine.hasPendingFinals?.() && !activeSpeech) spokenAttachments = void 0;
-        const tailPending = lastPartialRef.current !== "";
+        const tailPending = !segmented && lastPartialRef.current !== "";
         lastPartialRef.current = "";
         let nextDraft = null;
         let suppressAutoSend = staleInput || !hasLiveInput || steerOverlap;
         let tailUnresolved = false;
-        if (staleInput && tailPending) {
+        if (segmented && segmentedEpoch !== void 0) {
+          const next = voiceApplyFinal(voiceStateRef.current, draftRef.current, segmentedEpoch, trimmed);
+          if (writeSegmentedDraft(next)) {
+            nextDraft = draftRef.current;
+          } else {
+            tailUnresolved = true;
+          }
+        } else if (staleInput && tailPending) {
           tailUnresolved = true;
         } else if (stashedSessionDrafts.has(sid)) {
           if (tailPending) tailUnresolved = !removeWrittenTail(written);
@@ -11643,6 +11928,7 @@ function MicButton({
       currentPreviewRef.current = null;
       enterEpochRef.current++;
       lastPartialRef.current = "";
+      voiceStateRef.current = makeVoiceDraftState();
       if (localRef.current !== "off") void exitModeRef.current("manual", prevSid);
     }
     setUnwritten(null);
@@ -11711,6 +11997,7 @@ function MicButton({
         const written = currentPreview && currentPreview.sid === sessionId ? currentPreview.preview : void 0;
         if (written) removeWrittenTail(written);
         lastPartialRef.current = "";
+        voiceStateRef.current = makeVoiceDraftState();
         if (currentPreviewRef.current?.sid === sessionId) currentPreviewRef.current = null;
         engine.setMode?.(next.mode === "hold" ? "hold" : "toggle");
         bus.setUi({ partial: "" });
@@ -11987,6 +12274,7 @@ function MicButton({
               const currentPreview = currentPreviewRef.current;
               const written = currentPreview && currentPreview.sid === flushSid ? currentPreview.preview : void 0;
               lastPartialRef.current = "";
+              voiceStateRef.current = makeVoiceDraftState();
               if (currentPreviewRef.current?.sid === flushSid) currentPreviewRef.current = null;
               if (written) removeWrittenTail(written);
             }
@@ -12064,6 +12352,7 @@ function MicButton({
   const attachRef = (0, import_react3.useRef)(0);
   attachRef.current = attachmentIds === "[]" ? 0 : 1;
   const lastPartialRef = (0, import_react3.useRef)("");
+  const voiceStateRef = (0, import_react3.useRef)(makeVoiceDraftState());
   const currentPreviewRef = (0, import_react3.useRef)(null);
   const submitInFlightRef = (0, import_react3.useRef)(false);
   const correctCycleRef = (0, import_react3.useRef)(0);

@@ -76,6 +76,9 @@ export interface VoiceSettingsValue {
   llmCorrectProvider: string
   llmCorrectModel: string
   llmCorrectReasoningEffort: string
+  llmCorrectTimeoutSec: 10 | 30 | 60
+  llmCorrectProgrammingDomain: boolean
+  llmCorrectProgrammingHotwords: string[]
   noiseSuppression: boolean
   openaiPreset: string
   openaiBaseUrl: string
@@ -129,6 +132,9 @@ export interface Config {
   llmCorrectProvider: string
   llmCorrectModel: string
   llmCorrectReasoningEffort: string
+  llmCorrectTimeoutSec: 10 | 30 | 60
+  llmCorrectProgrammingDomain: boolean
+  llmCorrectProgrammingHotwords: string[]
   noiseSuppression: boolean
   yieldMs: number
 }

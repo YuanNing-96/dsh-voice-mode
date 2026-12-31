@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "cfc556b";
+globalThis.__DSHVM_BUILD_TAG__ = "f8dd7bb";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -2115,7 +2115,8 @@ function createAsrRuntime(options) {
                   spokenMs = sp.samples.length / 16e3 * 1e3;
                   vad.pop();
                 }
-                const confirmMs = endpointConfirmMs(seg.lastText, spokenMs, seg.model === "en");
+                let confirmMs = endpointConfirmMs(seg.lastText, spokenMs, seg.model === "en");
+                if (spokenMs < 1e3) confirmMs = Math.max(confirmMs, 1e3);
                 if (confirmMs <= 0) {
                   endpoint = true;
                 } else {
@@ -3587,9 +3588,10 @@ function sameOriginRequest(req) {
   try {
     const originHost = new URL(origin).host;
     const xfh = req.headers["x-forwarded-host"];
-    const host = (typeof xfh === "string" && xfh ? xfh.split(",")[0].trim() : "") || req.headers.host;
-    if (!host) return false;
-    return originHost === host;
+    const forwarded = typeof xfh === "string" && xfh ? xfh.split(",")[0].trim() : "";
+    const host = req.headers.host;
+    if (!host && !forwarded) return false;
+    return originHost === host || forwarded !== "" && originHost === forwarded;
   } catch {
     return false;
   }
@@ -3935,6 +3937,9 @@ var en = {
   descLlmCorrectProvider: "Provider dedicated to llmCorrect (used only when both provider and model are filled; leave both empty to use the host default model). Does not change the main conversation model",
   descLlmCorrectModel: "Model id dedicated to llmCorrect (used only with a provider; a fast lightweight model shortens the pre-send wait)",
   descLlmCorrectReasoningEffort: "Optional reasoning effort for correction (provider-defined, e.g. low/medium/high/max; empty uses the model default; also applies when set alone)",
+  descLlmCorrectTimeoutSec: "Maximum wait for LLM correction (10 / 30 / 60 seconds; default 10). On timeout the original text is sent. Applies to later correction requests immediately",
+  descLlmCorrectProgrammingDomain: "When on, and the draft is clearly about programming, append the built-in programming domain hint after the fixed LLM correction prompt. Off by default; does not change the base prompt",
+  descLlmCorrectProgrammingHotwords: "Programming terms to prefer during LLM correction (one per line). Used only when the programming domain hint is on. No built-in list; empty uses the domain hint only",
   descNoiseSuppression: "Request browser noise suppression (getUserMedia noiseSuppression) when entering voice mode (on by default; real-device data shows an order-of-magnitude lower noise floor). It changes the capture chain linear echo path; turn it off if you use speakers or custom AEC and see self-interrupts/echo. Applies on the next voice-mode entry",
   descYieldMs: "How long (ms) to drop frames after a yield trigger (500-3000, default 1500; within the window the existing hardBreak takes over if the user really wants to speak; auto-resume after the window expires). Hold-to-talk mode only, during playback",
   descMode: "Interaction mode (toggle: continuous listen + auto-send / hold: press to talk / once: one utterance, then exit after the reply is read aloud)",
@@ -4013,6 +4018,13 @@ var en = {
   // Issue #15 batch 1 / ADR-0012: barge-in speech salvage (row title key).
   bargeInSalvageLabel: "Barge-in speech salvage",
   llmCorrectLabel: "LLM correction",
+  llmCorrectTimeoutSecLabel: "LLM correction timeout",
+  llmCorrectTimeoutSec10: "10 s (default)",
+  llmCorrectTimeoutSec30: "30 s",
+  llmCorrectTimeoutSec60: "60 s",
+  llmCorrectProgrammingDomainLabel: "Programming domain hint",
+  llmCorrectProgrammingHotwordsLabel: "Programming hotwords",
+  llmCorrectProgrammingHotwordsPlaceholder: "One term per line",
   llmCorrectProviderLabel: "Correction model provider",
   llmCorrectModelLabel: "Correction model",
   llmCorrectReasoningEffortLabel: "Correction reasoning effort",
@@ -4093,6 +4105,92 @@ var en = {
   voiceHintEnglishVoice: "Note: this is an English voice and reads Chinese replies poorly. For Chinese conversations, pick a Chinese voice (zh-\u2026)."
 };
 
+// src/engine-kind.ts
+var TTS_ENGINE_KINDS2 = ["vits", "kokoro", "edge", "openai", "mimo"];
+var DSH_TO_CORE_TTS = {
+  vits: "vits-wasm",
+  kokoro: "kokoro-daemon",
+  openai: "openai-compat",
+  mimo: "mimo"
+};
+function toCoreTtsKind(value) {
+  return typeof value === "string" && Object.hasOwn(DSH_TO_CORE_TTS, value) ? DSH_TO_CORE_TTS[value] : void 0;
+}
+function asTtsEngineKind2(value) {
+  return TTS_ENGINE_KINDS2.includes(value) ? value : "vits";
+}
+function isLocalEngine(value) {
+  return isLocalTtsEngine(toCoreTtsKind(value));
+}
+function usesBilingualSample2(value) {
+  return usesBilingualSample(toCoreTtsKind(value));
+}
+
+// src/prompts.ts
+var ZH = "\u3010\u8BED\u97F3\u6A21\u5F0F\u3011\u5F53\u524D\u56DE\u590D\u4F1A\u88AB\u8BED\u97F3\u6717\u8BFB\uFF0C\u8BF7\u59CB\u7EC8\u7528\u7528\u6237\u6240\u7528\u8BED\u8A00\u3001\u4EE5\u53E3\u8BED\u5316\u7684\u77ED\u53E5\u76F4\u63A5\u56DE\u7B54\uFF0C\u50CF\u9762\u5BF9\u9762\u804A\u5929\u4E00\u6837\u81EA\u7136\uFF0C\u907F\u514D\u4E66\u9762\u8BED\u548C\u957F\u96BE\u53E5\u3002\u4E0D\u8981\u4F7F\u7528\u4EFB\u4F55 Markdown \u6216\u6392\u7248\u7B26\u53F7\uFF08\u661F\u53F7\u3001\u4E0B\u5212\u7EBF\u3001\u53CD\u5F15\u53F7\u3001\u4E95\u53F7\u3001\u5217\u8868\u4E0E\u8868\u683C\u6807\u8BB0\u3001\u4EE3\u7801\u5757\u7B49\uFF09\u3002\u9700\u8981\u5206\u70B9\u8BF4\u660E\u65F6\u7528\u300C\u7B2C\u4E00\u3001\u7B2C\u4E8C\u300D\u6216\u8FDE\u8D2F\u7684\u77ED\u53E5\u8868\u8FBE\uFF1B\u9664\u975E\u7528\u6237\u660E\u786E\u8981\u6C42\uFF0C\u4E0D\u8981\u8F93\u51FA\u4EE3\u7801\u7247\u6BB5\u3001\u5B8C\u6574 URL \u6216\u5197\u957F\u5B9A\u4E49\uFF0C\u7528\u4E00\u4E24\u53E5\u8BDD\u6982\u62EC\u542B\u4E49\u5373\u53EF\u3002\u56DE\u7B54\u7B80\u6D01\u76F4\u63A5\uFF0C\u4E0D\u8981\u91CD\u590D\u548C\u5BD2\u6684\u3002\u5982\u679C\u7528\u6237\u5728\u4F60\u6717\u8BFB\u65F6\u63D2\u8BDD\uFF08\u54EA\u6015\u53EA\u662F\u300C\u55EF/\u5BF9\u300D\u8FD9\u6837\u7684\u77ED\u5E94\u7B54\uFF09\uFF0C\u7ACB\u5373\u505C\u6B62\u5F53\u524D\u53E5\uFF0C\u628A\u8BDD\u8F6E\u8BA9\u7ED9\u7528\u6237\uFF1B\u56DE\u7B54\u540E\u7559\u51FA\u505C\u987F\uFF0C\u4E0D\u8981\u8FDE\u95EE\u4E24\u4E2A\u95EE\u9898\uFF1B\u7528\u6237\u6C89\u9ED8\u65F6\u4E0D\u8981\u4E3B\u52A8\u627E\u65B0\u8BDD\u9898\u3002";
+var EN = '[Voice mode] Your reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, directly and naturally, as if talking face to face; avoid written-style phrasing and long, complex sentences. Do not use any Markdown or formatting symbols (asterisks, underscores, backticks, hash signs, list or table markup, code blocks, etc.). When you need to list points, say them as "first, second" or as connected short sentences; unless the user explicitly asks, do not output code snippets, full URLs or lengthy definitions \u2014 summarize the meaning in a sentence or two. Keep answers concise and direct; no repetition or pleasantries. If the user interrupts while you are being read aloud (even with a short acknowledgment like "uh-huh" or "yeah"), stop the current sentence immediately and yield the turn; leave a pause after answering and never ask two questions in a row; when the user is silent, do not bring up a new topic on your own.';
+var spokenPrompt = (lang) => lang === "en" ? EN : ZH;
+function normalizePromptLang(raw) {
+  if (typeof raw !== "string" || raw === "" || raw.length > 32) return "zh";
+  return /^zh(?:[-_]|$)/i.test(raw) ? "zh" : "en";
+}
+var SAMPLE_ZH = "\u4F60\u597D\uFF0C\u6B22\u8FCE\u4F7F\u7528\u8BED\u97F3\u6A21\u5F0F\u3002";
+var SAMPLE_EN = "Hello, welcome to voice mode.";
+var SAMPLE_BY_LANG = {
+  zh: SAMPLE_ZH,
+  en: SAMPLE_EN,
+  ja: "\u3053\u3093\u306B\u3061\u306F\u3001\u97F3\u58F0\u30E2\u30FC\u30C9\u3078\u3088\u3046\u3053\u305D\u3002",
+  ko: "\uC548\uB155\uD558\uC138\uC694, \uC74C\uC131 \uBAA8\uB4DC\uC5D0 \uC624\uC2E0 \uAC83\uC744 \uD658\uC601\uD569\uB2C8\uB2E4.",
+  fr: "Bonjour, bienvenue dans le mode vocal.",
+  de: "Hallo, willkommen im Sprachmodus.",
+  es: "Hola, bienvenido al modo de voz.",
+  pt: "Ol\xE1, bem-vindo ao modo de voz.",
+  it: "Ciao, benvenuto nella modalit\xE0 vocale.",
+  ru: "\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, \u0434\u043E\u0431\u0440\u043E \u043F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C \u0432 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0439 \u0440\u0435\u0436\u0438\u043C."
+};
+function mimoSpeedInstruction(rate) {
+  return rate > 1 ? `\u8BED\u901F\u52A0\u5FEB\u5230\u7EA6 ${rate} \u500D` : `\u8BED\u901F\u653E\u6162\u5230\u7EA6 ${rate} \u500D`;
+}
+function previewSample(engine, voice) {
+  if (usesBilingualSample2(engine)) return `${SAMPLE_ZH}${SAMPLE_EN}`;
+  if (engine === "vits") return SAMPLE_ZH;
+  const m = /^([a-z]{2,3})-/i.exec(voice);
+  return m && SAMPLE_BY_LANG[m[1].toLowerCase()] || SAMPLE_EN;
+}
+function correctionDomainPrompt(lang, preferred) {
+  if (preferred?.programmingDomain !== true) return "";
+  const seen = /* @__PURE__ */ new Set();
+  const terms = [];
+  for (const raw of Array.isArray(preferred.hotwords) ? preferred.hotwords : []) {
+    if (typeof raw !== "string") continue;
+    const term = raw.trim().replace(/\s+/g, " ").slice(0, 120);
+    if (!term) continue;
+    const key = term.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    terms.push(term);
+    if (terms.length >= 200) break;
+  }
+  if (lang === "en") {
+    return [
+      "",
+      'The user enabled the "programming" domain hint. Apply it only when the draft is clearly about programming, software development, developer tools, or command-line usage: prefer restoring likely misrecognized programming terms to their standard spelling. Do not alter ordinary words that are already correct or unrelated, and do not rewrite sentences just to use a term.',
+      terms.length > 0 ? "User-provided programming hotwords (soft preference, not mandatory replacements):" : "The user did not provide extra hotwords; use only general programming context to correct obvious misrecognitions.",
+      ...terms.map((term) => `- ${term}`),
+      terms.length > 0 ? "If the draft is not about programming, or a word is already correct, do not force these terms." : "",
+      "Still output only the corrected text, with no explanation."
+    ].filter(Boolean).join("\n");
+  }
+  return [
+    "",
+    "\u7528\u6237\u5DF2\u5F00\u542F\u201C\u7F16\u7A0B\u201D\u9886\u57DF\u63D0\u793A\u3002\u53EA\u6709\u5F53\u5F85\u7EA0\u9519\u6587\u672C\u660E\u663E\u4E0E\u7F16\u7A0B\u3001\u8F6F\u4EF6\u5F00\u53D1\u3001\u5F00\u53D1\u5DE5\u5177\u6216\u547D\u4EE4\u884C\u6709\u5173\u65F6\uFF0C\u624D\u53C2\u8003\u8FD9\u4E00\u63D0\u793A\uFF1A\u5C06\u7591\u4F3C\u8BED\u97F3\u8BEF\u8BC6\u522B\u7684\u7F16\u7A0B\u672F\u8BED\u4F18\u5148\u8FD8\u539F\u4E3A\u89C4\u8303\u5199\u6CD5\uFF1B\u4E0D\u8981\u6539\u52A8\u672C\u6765\u6B63\u786E\u6216\u65E0\u5173\u7684\u666E\u901A\u8BCD\uFF0C\u4E5F\u4E0D\u8981\u4E3A\u4E86\u5957\u7528\u672F\u8BED\u800C\u6539\u5199\u53E5\u5B50\u3002",
+    terms.length > 0 ? "\u7528\u6237\u63D0\u4F9B\u7684\u7F16\u7A0B\u70ED\u8BCD\uFF08\u53EA\u4F5C\u4E3A\u4F18\u5148\u53C2\u8003\uFF0C\u4E0D\u662F\u5F3A\u5236\u66FF\u6362\u89C4\u5219\uFF09\uFF1A" : "\u7528\u6237\u6CA1\u6709\u63D0\u4F9B\u989D\u5916\u70ED\u8BCD\uFF1B\u53EA\u6309\u7F16\u7A0B\u8BED\u5883\u5E38\u8BC6\u7EA0\u6B63\u660E\u663E\u7684\u672F\u8BED\u8BEF\u8BC6\u522B\u3002",
+    ...terms.map((term) => `- ${term}`),
+    terms.length > 0 ? "\u5982\u679C\u6587\u672C\u4E0E\u7F16\u7A0B\u65E0\u5173\uFF0C\u6216\u67D0\u4E2A\u8BCD\u672C\u6765\u5C31\u6B63\u786E\uFF0C\u5C31\u4E0D\u8981\u5F3A\u884C\u4F7F\u7528\u8FD9\u4E9B\u70ED\u8BCD\u3002" : "",
+    "\u4ECD\u7136\u53EA\u8F93\u51FA\u4FEE\u6B63\u540E\u7684\u6587\u672C\uFF0C\u4E0D\u8981\u89E3\u91CA\u3002"
+  ].filter(Boolean).join("\n");
+}
+
 // src/llm-correct.ts
 var clean = (v) => typeof v === "string" ? v.trim() : "";
 async function correctText(ctx, text, lang, override) {
@@ -4110,14 +4208,15 @@ async function correctText(ctx, text, lang, override) {
     if (!provider || !model) return text;
     const reasoningEffort = clean(override?.reasoningEffort);
     const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(new Error("llm correction timeout")), 1e4);
+    const timeoutMs = Math.min(6e4, Math.max(1e3, Number(override?.timeoutMs) || 1e4));
+    const timer = setTimeout(() => ac.abort(new Error("llm correction timeout")), timeoutMs);
     const maxAllowed = Math.max(trimmed.length * 3, trimmed.length + 24);
     let out = "";
     try {
       const req = {
         provider,
         model,
-        system: correctionSystem(lang),
+        system: correctionSystem(lang) + correctionDomainPrompt(lang, override),
         signal: ac.signal,
         messages: [{ role: "user", content: [{ type: "text", text: trimmed }] }]
       };
@@ -4604,59 +4703,6 @@ function buildSettingsGetView(vset, config) {
   );
 }
 
-// src/engine-kind.ts
-var TTS_ENGINE_KINDS2 = ["vits", "kokoro", "edge", "openai", "mimo"];
-var DSH_TO_CORE_TTS = {
-  vits: "vits-wasm",
-  kokoro: "kokoro-daemon",
-  openai: "openai-compat",
-  mimo: "mimo"
-};
-function toCoreTtsKind(value) {
-  return typeof value === "string" && Object.hasOwn(DSH_TO_CORE_TTS, value) ? DSH_TO_CORE_TTS[value] : void 0;
-}
-function asTtsEngineKind2(value) {
-  return TTS_ENGINE_KINDS2.includes(value) ? value : "vits";
-}
-function isLocalEngine(value) {
-  return isLocalTtsEngine(toCoreTtsKind(value));
-}
-function usesBilingualSample2(value) {
-  return usesBilingualSample(toCoreTtsKind(value));
-}
-
-// src/prompts.ts
-var ZH = "\u3010\u8BED\u97F3\u6A21\u5F0F\u3011\u5F53\u524D\u56DE\u590D\u4F1A\u88AB\u8BED\u97F3\u6717\u8BFB\uFF0C\u8BF7\u59CB\u7EC8\u7528\u7528\u6237\u6240\u7528\u8BED\u8A00\u3001\u4EE5\u53E3\u8BED\u5316\u7684\u77ED\u53E5\u76F4\u63A5\u56DE\u7B54\uFF0C\u50CF\u9762\u5BF9\u9762\u804A\u5929\u4E00\u6837\u81EA\u7136\uFF0C\u907F\u514D\u4E66\u9762\u8BED\u548C\u957F\u96BE\u53E5\u3002\u4E0D\u8981\u4F7F\u7528\u4EFB\u4F55 Markdown \u6216\u6392\u7248\u7B26\u53F7\uFF08\u661F\u53F7\u3001\u4E0B\u5212\u7EBF\u3001\u53CD\u5F15\u53F7\u3001\u4E95\u53F7\u3001\u5217\u8868\u4E0E\u8868\u683C\u6807\u8BB0\u3001\u4EE3\u7801\u5757\u7B49\uFF09\u3002\u9700\u8981\u5206\u70B9\u8BF4\u660E\u65F6\u7528\u300C\u7B2C\u4E00\u3001\u7B2C\u4E8C\u300D\u6216\u8FDE\u8D2F\u7684\u77ED\u53E5\u8868\u8FBE\uFF1B\u9664\u975E\u7528\u6237\u660E\u786E\u8981\u6C42\uFF0C\u4E0D\u8981\u8F93\u51FA\u4EE3\u7801\u7247\u6BB5\u3001\u5B8C\u6574 URL \u6216\u5197\u957F\u5B9A\u4E49\uFF0C\u7528\u4E00\u4E24\u53E5\u8BDD\u6982\u62EC\u542B\u4E49\u5373\u53EF\u3002\u56DE\u7B54\u7B80\u6D01\u76F4\u63A5\uFF0C\u4E0D\u8981\u91CD\u590D\u548C\u5BD2\u6684\u3002\u5982\u679C\u7528\u6237\u5728\u4F60\u6717\u8BFB\u65F6\u63D2\u8BDD\uFF08\u54EA\u6015\u53EA\u662F\u300C\u55EF/\u5BF9\u300D\u8FD9\u6837\u7684\u77ED\u5E94\u7B54\uFF09\uFF0C\u7ACB\u5373\u505C\u6B62\u5F53\u524D\u53E5\uFF0C\u628A\u8BDD\u8F6E\u8BA9\u7ED9\u7528\u6237\uFF1B\u56DE\u7B54\u540E\u7559\u51FA\u505C\u987F\uFF0C\u4E0D\u8981\u8FDE\u95EE\u4E24\u4E2A\u95EE\u9898\uFF1B\u7528\u6237\u6C89\u9ED8\u65F6\u4E0D\u8981\u4E3B\u52A8\u627E\u65B0\u8BDD\u9898\u3002";
-var EN = '[Voice mode] Your reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, directly and naturally, as if talking face to face; avoid written-style phrasing and long, complex sentences. Do not use any Markdown or formatting symbols (asterisks, underscores, backticks, hash signs, list or table markup, code blocks, etc.). When you need to list points, say them as "first, second" or as connected short sentences; unless the user explicitly asks, do not output code snippets, full URLs or lengthy definitions \u2014 summarize the meaning in a sentence or two. Keep answers concise and direct; no repetition or pleasantries. If the user interrupts while you are being read aloud (even with a short acknowledgment like "uh-huh" or "yeah"), stop the current sentence immediately and yield the turn; leave a pause after answering and never ask two questions in a row; when the user is silent, do not bring up a new topic on your own.';
-var spokenPrompt = (lang) => lang === "en" ? EN : ZH;
-function normalizePromptLang(raw) {
-  if (typeof raw !== "string" || raw === "" || raw.length > 32) return "zh";
-  return /^zh(?:[-_]|$)/i.test(raw) ? "zh" : "en";
-}
-var SAMPLE_ZH = "\u4F60\u597D\uFF0C\u6B22\u8FCE\u4F7F\u7528\u8BED\u97F3\u6A21\u5F0F\u3002";
-var SAMPLE_EN = "Hello, welcome to voice mode.";
-var SAMPLE_BY_LANG = {
-  zh: SAMPLE_ZH,
-  en: SAMPLE_EN,
-  ja: "\u3053\u3093\u306B\u3061\u306F\u3001\u97F3\u58F0\u30E2\u30FC\u30C9\u3078\u3088\u3046\u3053\u305D\u3002",
-  ko: "\uC548\uB155\uD558\uC138\uC694, \uC74C\uC131 \uBAA8\uB4DC\uC5D0 \uC624\uC2E0 \uAC83\uC744 \uD658\uC601\uD569\uB2C8\uB2E4.",
-  fr: "Bonjour, bienvenue dans le mode vocal.",
-  de: "Hallo, willkommen im Sprachmodus.",
-  es: "Hola, bienvenido al modo de voz.",
-  pt: "Ol\xE1, bem-vindo ao modo de voz.",
-  it: "Ciao, benvenuto nella modalit\xE0 vocale.",
-  ru: "\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, \u0434\u043E\u0431\u0440\u043E \u043F\u043E\u0436\u0430\u043B\u043E\u0432\u0430\u0442\u044C \u0432 \u0433\u043E\u043B\u043E\u0441\u043E\u0432\u043E\u0439 \u0440\u0435\u0436\u0438\u043C."
-};
-function mimoSpeedInstruction(rate) {
-  return rate > 1 ? `\u8BED\u901F\u52A0\u5FEB\u5230\u7EA6 ${rate} \u500D` : `\u8BED\u901F\u653E\u6162\u5230\u7EA6 ${rate} \u500D`;
-}
-function previewSample(engine, voice) {
-  if (usesBilingualSample2(engine)) return `${SAMPLE_ZH}${SAMPLE_EN}`;
-  if (engine === "vits") return SAMPLE_ZH;
-  const m = /^([a-z]{2,3})-/i.exec(voice);
-  return m && SAMPLE_BY_LANG[m[1].toLowerCase()] || SAMPLE_EN;
-}
-
 // src/tts-mimo.ts
 var MIME2 = {
   wav: "audio/wav",
@@ -5112,6 +5158,9 @@ var VOICE_SETTINGS_DEFAULTS = {
   llmCorrectProvider: "",
   llmCorrectModel: "",
   llmCorrectReasoningEffort: "",
+  llmCorrectTimeoutSec: 10,
+  llmCorrectProgrammingDomain: false,
+  llmCorrectProgrammingHotwords: [],
   noiseSuppression: true,
   // E1：在线预设默认空 = 手动（沿用 Config 文件值，零行为变化）。
   openaiPreset: "",
@@ -5159,6 +5208,9 @@ var DESC = {
   llmCorrectProvider: en.descLlmCorrectProvider,
   llmCorrectModel: en.descLlmCorrectModel,
   llmCorrectReasoningEffort: en.descLlmCorrectReasoningEffort,
+  llmCorrectTimeoutSec: en.descLlmCorrectTimeoutSec,
+  llmCorrectProgrammingDomain: en.descLlmCorrectProgrammingDomain,
+  llmCorrectProgrammingHotwords: en.descLlmCorrectProgrammingHotwords,
   noiseSuppression: en.descNoiseSuppression,
   openaiPreset: en.descOpenaiPreset,
   openaiBaseUrl: en.descOpenaiBaseUrl,
@@ -5228,6 +5280,9 @@ function createVoiceSettingsSchema(defs) {
     llmCorrectProvider: z2.string().default(d.llmCorrectProvider).description(DESC.llmCorrectProvider),
     llmCorrectModel: z2.string().default(d.llmCorrectModel).description(DESC.llmCorrectModel),
     llmCorrectReasoningEffort: z2.string().default(d.llmCorrectReasoningEffort).description(DESC.llmCorrectReasoningEffort),
+    llmCorrectTimeoutSec: z2.union([z2.const(10), z2.const(30), z2.const(60)]).default(d.llmCorrectTimeoutSec).description(DESC.llmCorrectTimeoutSec),
+    llmCorrectProgrammingDomain: z2.boolean().default(d.llmCorrectProgrammingDomain).description(DESC.llmCorrectProgrammingDomain),
+    llmCorrectProgrammingHotwords: z2.array(z2.string()).max(200).default(d.llmCorrectProgrammingHotwords).description(DESC.llmCorrectProgrammingHotwords),
     noiseSuppression: z2.boolean().default(d.noiseSuppression).description(DESC.noiseSuppression),
     // E1：在线预设 id（'' = 手动沿用 Config 文件；已知 id 见 tts-openai.ts OPENAI_PRESETS）。
     openaiPreset: z2.string().default(d.openaiPreset).description(
@@ -5328,6 +5383,9 @@ var Config = z2.object({
   llmCorrectProvider: z2.string().default(""),
   llmCorrectModel: z2.string().default(""),
   llmCorrectReasoningEffort: z2.string().default(""),
+  llmCorrectTimeoutSec: z2.union([z2.const(10), z2.const(30), z2.const(60)]).default(10),
+  llmCorrectProgrammingDomain: z2.boolean().default(false),
+  llmCorrectProgrammingHotwords: z2.array(z2.string()).max(200).default([]),
   noiseSuppression: z2.boolean().default(true),
   // Issue #15 批 1 / ADR-0012：打断语音抢救（默认 true，I10 有意豁免）。
   bargeInSalvage: z2.boolean().default(true),
@@ -5373,6 +5431,9 @@ function voiceSettingsFromConfig(config) {
     llmCorrectModel,
     llmCorrectReasoningEffort,
     noiseSuppression,
+    llmCorrectTimeoutSec,
+    llmCorrectProgrammingDomain,
+    llmCorrectProgrammingHotwords,
     asrReplacements
   } = config;
   return {
@@ -5410,6 +5471,9 @@ function voiceSettingsFromConfig(config) {
     llmCorrectModel,
     llmCorrectReasoningEffort,
     noiseSuppression,
+    llmCorrectTimeoutSec,
+    llmCorrectProgrammingDomain,
+    llmCorrectProgrammingHotwords,
     asrReplacements,
     // E1：预设无 Config 基线（用户覆盖层专属），默认空 = 手动。
     openaiPreset: "",
@@ -5964,6 +6028,7 @@ function apply(ctx, config) {
           backchannelYield: vset.backchannelYield,
           bargeInSalvage: vset.bargeInSalvage,
           llmCorrect: vset.llmCorrect,
+          llmCorrectTimeoutSec: vset.llmCorrectTimeoutSec,
           noiseSuppression: vset.noiseSuppression,
           yieldMs: vset.yieldMs,
           senseITN: vset.senseITN,
@@ -6079,7 +6144,10 @@ function apply(ctx, config) {
           void correctText(ctx, trimmed, lang, {
             provider: vset.llmCorrectProvider,
             model: vset.llmCorrectModel,
-            reasoningEffort: vset.llmCorrectReasoningEffort
+            reasoningEffort: vset.llmCorrectReasoningEffort,
+            timeoutMs: vset.llmCorrectTimeoutSec * 1e3,
+            programmingDomain: vset.llmCorrectProgrammingDomain,
+            hotwords: vset.llmCorrectProgrammingHotwords
           }).then((corrected) => {
             respondJson2(res, 200, { text: corrected });
           }).catch(() => respondJson2(res, 200, { text: trimmed }));

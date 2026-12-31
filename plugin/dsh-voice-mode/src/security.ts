@@ -36,9 +36,13 @@ export function sameOriginRequest(req: IncomingMessage): boolean {
   try {
     const originHost = new URL(origin).host
     const xfh = req.headers['x-forwarded-host']
-    const host = (typeof xfh === 'string' && xfh ? xfh.split(',')[0].trim() : '') || req.headers.host
-    if (!host) return false
-    return originHost === host
+    const forwarded = typeof xfh === 'string' && xfh ? xfh.split(',')[0].trim() : ''
+    const host = req.headers.host
+    if (!host && !forwarded) return false
+    // 50471 等登录网关会把转发给 DSH 的 Host 改写成 127.0.0.1:3079，同时保留
+    // X-Forwarded-Host（浏览器访问的外网域名）。只要 Origin 与直接 Host 或
+    // X-Forwarded-Host 任一一致，就仍是同一个入口，不应误判为跨站。
+    return originHost === host || (forwarded !== '' && originHost === forwarded)
   } catch {
     return false
   }

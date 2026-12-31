@@ -538,6 +538,8 @@ export interface IdleActivityInput {
   turn: string | undefined
   /** 会话在跑（宿主 running）。 */
   running: boolean
+  /** 本机语音采集/识别正在工作（speech / transcribing / loading-model）。 */
+  speaking?: boolean
   /** 标签页是否隐藏（隐藏时麦克风已被关闭 → 隐私收益≈0，仍按活动续期）。 */
   hidden?: boolean
 }
@@ -550,7 +552,7 @@ export function idleBusy(input: IdleActivityInput): boolean {
   // 隐藏口径（RENEW_WHILE_HIDDEN）：隐藏时麦克风已关，「隐藏不算活动」的隐私收益≈0
   // → 隐藏仍按活动判定；该常量翻成 false 时隐藏页即不算活动（口径只此一处）。
   if (input.hidden && !RENEW_WHILE_HIDDEN) return false
-  return input.playing || input.turn === 'agent-speaking' || input.running
+  return input.playing || input.turn === 'agent-speaking' || input.running || input.speaking === true
 }
 
 /** 空闲计时器该做什么。 */

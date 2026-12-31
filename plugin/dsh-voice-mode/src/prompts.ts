@@ -72,3 +72,51 @@ export function previewSample(engine: TtsEngineKind, voice: string): string {
   const m = /^([a-z]{2,3})-/i.exec(voice)
   return (m && SAMPLE_BY_LANG[m[1].toLowerCase()]) || SAMPLE_EN
 }
+
+/**
+ * 可选的编程领域提示（LLM 纠错）。基础纠错提示词固定不变；只有用户开启
+ * 编程领域提示时才追加这段。热词只做软参考，不内置任何词。
+ *
+ * 放在 prompts.ts（提示词数据文件）而不是 llm-correct.ts，避免用户可见文案
+ * 红线把模型提示词误判为界面文案。
+ */
+export function correctionDomainPrompt(
+  lang: PromptLang,
+  preferred?: { programmingDomain?: boolean; hotwords?: string[] },
+): string {
+  if (preferred?.programmingDomain !== true) return ''
+  const seen = new Set<string>()
+  const terms: string[] = []
+  for (const raw of Array.isArray(preferred.hotwords) ? preferred.hotwords : []) {
+    if (typeof raw !== 'string') continue
+    const term = raw.trim().replace(/\s+/g, ' ').slice(0, 120)
+    if (!term) continue
+    const key = term.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    terms.push(term)
+    if (terms.length >= 200) break
+  }
+  if (lang === 'en') {
+    return [
+      '',
+      'The user enabled the "programming" domain hint. Apply it only when the draft is clearly about programming, software development, developer tools, or command-line usage: prefer restoring likely misrecognized programming terms to their standard spelling. Do not alter ordinary words that are already correct or unrelated, and do not rewrite sentences just to use a term.',
+      terms.length > 0
+        ? 'User-provided programming hotwords (soft preference, not mandatory replacements):'
+        : 'The user did not provide extra hotwords; use only general programming context to correct obvious misrecognitions.',
+      ...terms.map((term) => `- ${term}`),
+      terms.length > 0 ? 'If the draft is not about programming, or a word is already correct, do not force these terms.' : '',
+      'Still output only the corrected text, with no explanation.',
+    ].filter(Boolean).join('\n')
+  }
+  return [
+    '',
+    '用户已开启“编程”领域提示。只有当待纠错文本明显与编程、软件开发、开发工具或命令行有关时，才参考这一提示：将疑似语音误识别的编程术语优先还原为规范写法；不要改动本来正确或无关的普通词，也不要为了套用术语而改写句子。',
+    terms.length > 0
+      ? '用户提供的编程热词（只作为优先参考，不是强制替换规则）：'
+      : '用户没有提供额外热词；只按编程语境常识纠正明显的术语误识别。',
+    ...terms.map((term) => `- ${term}`),
+    terms.length > 0 ? '如果文本与编程无关，或某个词本来就正确，就不要强行使用这些热词。' : '',
+    '仍然只输出修正后的文本，不要解释。',
+  ].filter(Boolean).join('\n')
+}

@@ -7,8 +7,9 @@
  */
 
 import { applyCorrectionGuards, correctionSystem, redactSecrets } from '@voice-mode/core'
+import { correctionDomainPrompt } from './prompts.ts'
 
-export { applyCorrectionGuards, correctionSystem }
+export { applyCorrectionGuards, correctionDomainPrompt, correctionSystem }
 
 /** ctx 的最小面（本模块只用 get('llm')/get('agentDefaultModel')；必须走可选 get 避免未 inject 反射抛错）。 */
 export interface CorrectCtx {
@@ -35,6 +36,12 @@ export interface CorrectModelOverride {
   provider?: string
   model?: string
   reasoningEffort?: string
+  /** 服务端等待纠错结果的上限（毫秒）；默认 10s，限制在 1–60s。 */
+  timeoutMs?: number
+  /** 是否附加内置的编程领域提示（默认关）。 */
+  programmingDomain?: boolean
+  /** 用户提供的编程热词；只在编程领域提示开启时生效。 */
+  hotwords?: string[]
 }
 
 const clean = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
@@ -67,14 +74,15 @@ export async function correctText(
     if (!provider || !model) return text
     const reasoningEffort = clean(override?.reasoningEffort)
     const ac = new AbortController()
-    const timer = setTimeout(() => ac.abort(new Error('llm correction timeout')), 10000)
+    const timeoutMs = Math.min(60000, Math.max(1000, Number(override?.timeoutMs) || 10000))
+    const timer = setTimeout(() => ac.abort(new Error('llm correction timeout')), timeoutMs)
     const maxAllowed = Math.max(trimmed.length * 3, trimmed.length + 24)
     let out = ''
     try {
       const req = {
         provider,
         model,
-        system: correctionSystem(lang),
+        system: correctionSystem(lang) + correctionDomainPrompt(lang, override),
         signal: ac.signal,
         messages: [{ role: 'user', content: [{ type: 'text', text: trimmed }] }],
       } as Parameters<LlmLike['stream']>[0]

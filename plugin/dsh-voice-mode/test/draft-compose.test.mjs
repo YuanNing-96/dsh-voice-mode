@@ -175,7 +175,7 @@ t('wiring（审查 I-2 + R2 I-2）：在途标记置位点在 runSubmit（提交
 t('wiring：onSegment 经 writeFinal/replaceWrittenTail 替换 partial 尾，且 writeFinal 内部用 composeDraft（double-append 防护）', () => {
   const idx = clientSrc.indexOf('engine.onSegment(')
   assert.ok(idx >= 0, '缺 onSegment')
-  const window = clientSrc.slice(idx, idx + 6000)
+  const window = clientSrc.slice(idx, idx + 9000)
   assert.ok(window.includes('writeFinal('), 'onSegment 未走 writeFinal')
   assert.ok(window.includes('replaceWrittenTail('), 'onSegment 未走临时尾原位替换')
   const wfIdx = clientSrc.indexOf('const writeFinal =')

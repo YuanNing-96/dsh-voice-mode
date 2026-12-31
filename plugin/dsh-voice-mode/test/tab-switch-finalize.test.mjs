@@ -106,7 +106,7 @@ test('1. AsrEngine.flushAndStop：同步关停麦克风音轨，并将未满静�
     finalGate.resolve()
     const hadPending = await flushP
     assert.equal(hadPending, true)
-    assert.deepEqual(segs, [{ text: '定稿#1', meta: { force: false, flushed: true } }])
+    assert.deepEqual(segs, [{ text: '定稿#1', meta: { force: false, flushed: true, epoch: 1 } }])
 
     // (b) hold 模式：按住说话 6 帧后切页 flushAndStop（旧实现 endHeld(true) 直接丢弃）
     const holdSegs = []
@@ -118,7 +118,7 @@ test('1. AsrEngine.flushAndStop：同步关停麦克风音轨，并将未满静�
     finalGate = null
     const holdFlushed = await holdEng.flushAndStop(2000)
     assert.equal(holdFlushed, true)
-    assert.deepEqual(holdSegs, [{ text: '定稿#2', meta: { force: false, flushed: true } }])
+    assert.deepEqual(holdSegs, [{ text: '定稿#2', meta: { force: false, flushed: true, epoch: 2 } }])
 
     // (c) 短促噪声（<250ms，仅 2 帧 = 128ms）：不发 final，立即收尾返回 false
     const beforeCalls = finalCalls
@@ -166,7 +166,10 @@ test('1. AsrEngine.flushAndStop：同步关停麦克风音轨，并将未满静�
     for (let i = 0; i < 6; i++) workletPort.onmessage({ data: frame })
     holdEng.endHeld(false)
     await new Promise(resolve => setImmediate(resolve))
-    assert.deepEqual(holdSegs.at(-1), { text: '', meta: { force: true } }, '松手空定稿也是本次录音的结束信号')
+    const lastEmpty = holdSegs.at(-1)
+    assert.equal(lastEmpty.text, '', '松手空定稿也是本次录音的结束信号')
+    assert.equal(lastEmpty.meta?.force, true, '松手空定稿也必须带 force')
+    assert.ok(Number.isFinite(lastEmpty.meta?.epoch), '松手空定稿必须带本次段 epoch')
     const count = holdSegs.length
     holdEng.beginHeld()
     for (let i = 0; i < 6; i++) workletPort.onmessage({ data: frame })

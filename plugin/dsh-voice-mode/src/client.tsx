@@ -18,6 +18,13 @@ import { isVersionMismatch, versionMismatchText } from './version-guard.ts'
 import { errorText } from './error-text.ts'
 import { shouldSteerSubmit, trySteerSubmit, type SteerSession } from './steer-submit.ts'
 import { composeDraft, draftRevision, insertFinal, needsInsert, replaceTail, shouldWritePartial, tailSpanFor, type DraftActions, type InsertedDraft } from './draft-compose.ts'
+import {
+  makeVoiceDraftState,
+  voiceApplyDiscard,
+  voiceApplyDrop,
+  voiceApplyFinal,
+  voiceApplyPartial,
+} from './voice-draft.ts'
 import { NEXT_ENTRY_FIELD_SPECS } from './effective-pending.ts'
 import {
   applyTurnEvent,
@@ -1596,6 +1603,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     // Issue #15 批 1 / ADR-0012：打断语音抢救默认 true（与 VOICE_SETTINGS_DEFAULTS 对齐）。
     bargeInSalvage: true,
     llmCorrect: false,
+    llmCorrectTimeoutSec: 10,
     // Issue #93：采集端降噪（默认开；下次进入语音模式生效）。
     noiseSuppression: true,
     yieldMs: 1500,
@@ -2932,6 +2940,8 @@ interface VoiceBootConfig {
   /** Issue #15 批 1 / ADR-0012：打断语音抢救开关（默认 true = hardBreak 时并入播放期预录，修「打断吃句」）。 */
   bargeInSalvage: boolean
   llmCorrect: boolean
+  /** LLM 纠错等待上限（秒）：10/30/60；客户端兜底超时 = 该值 + 10 秒。 */
+  llmCorrectTimeoutSec?: number
   /** Issue #93：采集端降噪（默认开；下次进入语音模式生效）。 */
   noiseSuppression: boolean
   /** 批 G 任务 3：让位窗口时长（ms，500-3000，默认 1500）。onBackchannel 命中后 TTS 丢帧持续时间。 */
@@ -3362,6 +3372,7 @@ export function MicButton({
       // Issue #15 批 1 / ADR-0012：打断语音抢救默认 true。
       bargeInSalvage: true,
       llmCorrect: false,
+      llmCorrectTimeoutSec: 10,
       // Issue #93：采集端降噪（默认开）。
       noiseSuppression: true,
       yieldMs: 1500,
@@ -3447,6 +3458,7 @@ export function MicButton({
         // Issue #15 批 1 / ADR-0012：打断语音抢救透传（同 backchannelYield 模式）。
         bargeInSalvage: c.bargeInSalvage !== false,
         llmCorrect: c.llmCorrect === true,
+        llmCorrectTimeoutSec: c.llmCorrectTimeoutSec === 30 || c.llmCorrectTimeoutSec === 60 ? c.llmCorrectTimeoutSec : 10,
         // Issue #93：默认开；仅显式 false 才关闭（恢复 AEC 线性路径）。
         noiseSuppression: c.noiseSuppression !== false,
         // 批 G 任务 3：让位窗口时长（500-3000ms）；类型校验严格 + 默认值兜底。
@@ -3491,6 +3503,7 @@ export function MicButton({
       playing: bus.ui.playing,
       turn: bus.ui.turn,
       running: runningRef.current,
+      speaking: bus.ui.state === 'speech' || bus.ui.state === 'transcribing' || bus.ui.state === 'loading-model',
       hidden: document.hidden,
     })
 
@@ -3580,6 +3593,7 @@ export function MicButton({
       if (localRef.current !== 'on') return
       if (bus.activeSessionId !== sid) {
         setLocalMode('off')
+        voiceStateRef.current = makeVoiceDraftState()
         clearIdle()
         cancelPendingSubmit()
         cancelAutoSend()
@@ -3606,6 +3620,8 @@ export function MicButton({
         bus.resetTelemetry() // P1-5：与 exitMode 同口径清埋点
         bus.setUi({ state: 'idle', partial: '', levels: [], botLevels: [], error: null, model: null, ttsNotice: null, isSpeech: undefined })
       }
+      // 空闲预警已经显示时，只要开始播放/朗读就立即取消倒计时提示。
+      if (idleWarnActiveRef.current && (bus.ui.playing || bus.ui.turn === 'agent-speaking')) resetIdle()
     })
   }, [bus])
 
@@ -3633,18 +3649,22 @@ export function MicButton({
   /** Issue #15 批 4：LLM 纠错（可选，llmCorrect 设置默认关）——发送前对整条草稿纠错一次。
    *  失败/超时/空结果一律回退原文（纠错是纯附加层，不阻断发送）。 */
   const correctDraft = async (text: string): Promise<string> => {
-    // Issue #15 UX：纠错 RTT 最坏 12s——期间给「纠错中…」提示（纠正是纯附加层，
-    // 但静默等待 12s 会被当成卡死）。不走 setNotice 的 5s 自清（纠错可超过 5s），
+    // Issue #15 UX：纠错 RTT 最长按设置档位（10/30/60s）——期间给「纠错中…」提示（纠正是纯附加层，
+    // 但静默等待会被当成卡死）。不走 setNotice 的 5s 自清（纠错可超过 5s），
     // 由本函数在返回前按文案比对清除（M-d：RTT 内用户可能收到别的 notice——
     // partialFail/echoRejectHint 等——无条件 notice:null 会把它们冲掉）。
     const hint = t('correctFixing')
     bus.setUi({ notice: hint })
     try {
+      const serverTimeoutSec = bootNow().llmCorrectTimeoutSec === 60
+        ? 60
+        : bootNow().llmCorrectTimeoutSec === 30 ? 30 : 10
       const r = await fetch(`${location.origin}${BASE_PATH}/correct`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ text, lang: activeLocale() === 'en' ? 'en' : 'zh' }),
-        signal: AbortSignal.timeout(12000), // 上限 12s——超时按原文发，不等纠错
+        // 客户端兜底 = 服务端档位 + 10s，保证不会比服务端更早放弃；超时仍按原文发。
+        signal: AbortSignal.timeout(serverTimeoutSec * 1000 + 10000),
       })
       if (bus.ui.notice === hint) bus.setUi({ notice: null })
       if (!r.ok) return text
@@ -4489,6 +4509,7 @@ export function MicButton({
     pendingHoldReleaseRef.current = false
     clearHoldExit()
     setLocalMode('off')
+    voiceStateRef.current = makeVoiceDraftState()
     hostEnteredRef.current = false
     clearOnce()
     clearIdle()
@@ -4542,6 +4563,7 @@ export function MicButton({
     micReadyRef.current = false // M11：进入即废采音标记（start 成功才置真）
     hostEnteredRef.current = false
     setLocalMode('pending')
+    voiceStateRef.current = makeVoiceDraftState()
     const myEnter = ++enterEpochRef.current // I-7：pending 可被再次点击取消（cancelPending 递增此纪元）
     try {
       const entered = await bus.enter(sid)
@@ -4944,6 +4966,36 @@ export function MicButton({
       let speechStartSeen = false
       // 每个引擎独立记住自己实际写过的草稿。切换会话后组件引用已指向另一份草稿。
       let preview: DraftPreview | undefined
+      /** 写入按 epoch 累积的纯文本草稿，并同步临时尾证据。 */
+      const writeSegmentedDraft = (next: string): boolean => {
+        const actions = actionsRef.current
+        if (typeof actions?.setDraft !== 'function') return false
+        try {
+          actions.setDraft(next)
+        } catch {
+          return false
+        }
+        const liveRefreshed = refreshLiveInput()
+        const liveAfter = readLiveInput()
+        if (!liveRefreshed) {
+          draftRef.current = next
+          noteDraftRevision()
+        }
+        if (liveRefreshed) recordOwnDraftRevision()
+        const tail = voiceStateRef.current.shown
+        if (tail && liveRefreshed && liveAfter && draftRef.current.endsWith(tail)) {
+          lastPartialRef.current = tail
+          preview = { draft: draftRef.current, tail, rev: liveAfter.rev, token: liveAfter.token }
+          currentPreviewRef.current = { sid, preview }
+          syncPendingIdentityRevision()
+          syncHeldDraftRevision()
+        } else {
+          lastPartialRef.current = ''
+          preview = undefined
+          if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null
+        }
+        return true
+      }
       /** hold 模式跨句暂存的已写入定稿及其提交身份（用于空段恢复与附件/同字新稿校验）。 */
       let heldDraft: string | InsertedDraft | null = null
       let heldDraftIdentity: PendingIdentity | undefined
@@ -4979,6 +5031,7 @@ export function MicButton({
         if (engineRef.current !== engine) return
         refreshLiveInput()
         bus.setUi({ state: s })
+        if (s === 'speech' || s === 'transcribing' || s === 'loading-model') resetIdle()
         if (s === 'speech') {
           // 新开口且没有前一拍在途定稿/按住段时，用当前附件重建基线；有在途段时
           // 才沿用首次开口基线（防止旧定稿把新段基线错误清掉后的误判）。
@@ -5028,7 +5081,9 @@ export function MicButton({
             // 先于 settle 发 listening，但此刻并非空定稿/弃段；必须等 pendingFinals 清空。
             // 最后一个定稿 settle 时仍会先 restoreState→并再次触发本回调，不丢恢复机会。
             if (pendingFinals) return
-            if (lastPartialRef.current) {
+            // 多段累积路径中，被弃段的临时尾部由 onSegmentDiscard 按 epoch 移除；
+            // 这里不能整段撤尾，否则会把还在说的后续段一起清掉。
+            if (lastPartialRef.current && voiceStateRef.current.shown === '') {
               // 空定稿/弃段留下的 live partial 尾不算已定稿内容；先清掉再判断快照。
               const written = preview
               lastPartialRef.current = ''
@@ -5102,10 +5157,10 @@ export function MicButton({
         // backchannelDropped）不消费：剥 live 尾/提示都属于已结束的会话。
         if (engineRef.current !== engine) return
         // Issue #15 接口约定（asr 侧 backchannel 弃段时 emit 'backchannelDropped'）：
-        // 先剥掉草稿里的 live partial 尾——该段被弃，定稿永不到来，partial 尾若残留
-        // 会被下次 composeDraft 当已定稿内容拼进新草稿（Ghost 文本）。
+        // 该段的临时中间结果由随后的 onSegmentDiscard 按 epoch 移除，这里只清 UI 提示。
         if (key === 'backchannelDropped') {
-          if (lastPartialRef.current) {
+          // 旧引擎/单槽路径没有 epoch 累积状态时保留原来的撤尾兜底。
+          if (lastPartialRef.current && voiceStateRef.current.shown === '') {
             const written = preview
             lastPartialRef.current = ''
             preview = undefined
@@ -5125,7 +5180,7 @@ export function MicButton({
         const next = cur.length < WAVE_BARS ? [...cur, l] : [...cur.slice(1), l]
         bus.setUi({ levels: next })
       })
-      engine.onPartial((text) => {
+      engine.onPartial((text, meta) => {
         // M6：退出后迟到 partial 不写草稿——asr.ts 的 emit 不查 active，退出后
         // engineRef.current 已置 null；迟到回调若继续写，会把旧会话的半句写进
         // 新会话草稿（退出后 state 为空串，wake 门恒真 + 无实例比对时必发生）。
@@ -5145,6 +5200,8 @@ export function MicButton({
           if (engineRef.current?.state === 'speech') cancelAutoSend({ keepPending: true })
           return
         }
+        // 非空 partial 代表用户仍在说话/活动——空闲倒计时重新计时。
+        resetIdle()
         // Issue #15 批 3（审查 I-2）：提交在途窗口——submitDraftNow 后宿主清草稿/
         // re-render 有时窗，期间新 partial 不得以未清草稿为基（会把已提交文本写回
         // 草稿，steer 的改写守卫还会跳过清草稿 → 残留无自愈）。宿主清草稿落地
@@ -5195,7 +5252,12 @@ export function MicButton({
             }
           }
         }
-        const composed = composeDraft(draftRef.current, lastPartialRef.current, text)
+        const segmented = typeof meta?.epoch === 'number' &&
+          !shouldSkipDraftWriteback(quoteRef.current, attachRef.current) &&
+          !editingLocked() && !stashedSessionDrafts.has(sid)
+        const composed = segmented
+          ? voiceApplyPartial(voiceStateRef.current, draftRef.current, meta!.epoch!, text)
+          : composeDraft(draftRef.current, lastPartialRef.current, text)
         if (!composed) return
         // Issue #65 + I17：引用/附件非空时跳过回填，且必须在写 lastPartialRef 之前早退，
         // 避免从未写入草稿的 partial 被记录为 tail 误剥真实草稿末尾。
@@ -5210,7 +5272,7 @@ export function MicButton({
           }
           const writtenDraft = draftRef.current
           if (liveRefreshed) recordOwnDraftRevision()
-          const tail = text.trim()
+          const tail = segmented ? voiceStateRef.current.shown : text.trim()
           if (liveRefreshed && liveAfter && writtenDraft.endsWith(tail)) {
             lastPartialRef.current = tail
             preview = { draft: writtenDraft, tail, rev: liveAfter.rev, token: liveAfter.token }
@@ -5220,6 +5282,42 @@ export function MicButton({
             syncHeldDraftRevision()
           } else {
             // 宿主写入后草稿又被并发改动：不把未落定的半句认成临时尾。
+            lastPartialRef.current = ''
+            preview = undefined
+            if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null
+          }
+        } catch {
+          // 写草稿失败不阻断——预览仍在状态条
+        }
+      })
+      engine.onSegmentDiscard?.((epoch) => {
+        if (engineRef.current !== engine || onceRef.current) return
+        if (shouldSkipDraftWriteback(quoteRef.current, attachRef.current) ||
+            editingLocked() || stashedSessionDrafts.has(sid) || !refreshLiveInput()) {
+          voiceStateRef.current = makeVoiceDraftState()
+          return
+        }
+        const next = voiceApplyDiscard(voiceStateRef.current, draftRef.current, epoch)
+        if (next === draftRef.current) return
+        const partialActions = actionsRef.current
+        if (typeof partialActions?.setDraft !== 'function') return
+        try {
+          partialActions.setDraft(next)
+          const liveRefreshed = refreshLiveInput()
+          const liveAfter = readLiveInput()
+          if (!liveRefreshed) {
+            draftRef.current = next
+            noteDraftRevision()
+          }
+          if (liveRefreshed) recordOwnDraftRevision()
+          const tail = voiceStateRef.current.shown
+          if (tail && liveRefreshed && liveAfter && draftRef.current.endsWith(tail)) {
+            lastPartialRef.current = tail
+            preview = { draft: draftRef.current, tail, rev: liveAfter.rev, token: liveAfter.token }
+            currentPreviewRef.current = { sid, preview }
+            syncPendingIdentityRevision()
+            syncHeldDraftRevision()
+          } else {
             lastPartialRef.current = ''
             preview = undefined
             if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null
@@ -5245,11 +5343,27 @@ export function MicButton({
         resetIdle()
         submitInFlightRef.current = false // Issue #15 批 3（审查 I-2）：新段=新提交周期
         const hasLiveInput = refreshLiveInput()
+        const segmentedEpoch = typeof meta?.epoch === 'number' ? meta.epoch : undefined
+        const segmented = segmentedEpoch !== undefined && hasLiveInput &&
+          !shouldSkipDraftWriteback(quoteRef.current, attachRef.current) &&
+          !editingLocked() && !stashedSessionDrafts.has(sid)
+        // 走上游受保护路径（引用/附件/锁编辑/无实时快照）时，清掉按 epoch 累积的状态，
+        // 避免旧中间结果在后续定稿里残留。
+        if (!segmented) voiceStateRef.current = makeVoiceDraftState()
         const guardAtEntry = autoSendBlockedFor(sid)
         bus.setUi({ partial: '' }) // 定稿即清实时字幕（防旧 partial 遮蔽思考/朗读状态条）
         if (!trimmed) {
+          if (segmented && segmentedEpoch !== undefined) {
+            const next = voiceApplyDrop(voiceStateRef.current, draftRef.current, segmentedEpoch)
+            if (next !== draftRef.current) writeSegmentedDraft(next)
+            if (voiceStateRef.current.shown === '') {
+              lastPartialRef.current = ''
+              preview = undefined
+              if (currentPreviewRef.current?.sid === sid) currentPreviewRef.current = null
+            }
+          }
           // onState 的空段清理在下一拍。先撤下本段实际写入的临时稿，绝不剥掉用户的同名尾字。
-          if (written && meta?.force) {
+          if (!segmented && written && meta?.force) {
             // 撤尾必须证明仍是同一输入实例、同一 revision 的原位临时尾；
             // 用户已把尾段替换成自己的文字时保留草稿，不按后缀删除。
             if (!removeWrittenTail(written)) {
@@ -5316,13 +5430,21 @@ export function MicButton({
           : steerPendingRef.current?.sid === sid
         const activeSpeech = engine.hasActiveSpeech?.() === true
         if (!engine.holding && !engine.hasPendingFinals?.() && !activeSpeech) spokenAttachments = undefined
-        const tailPending = lastPartialRef.current !== ''
+        const tailPending = !segmented && lastPartialRef.current !== ''
         lastPartialRef.current = ''
         let nextDraft: string | InsertedDraft | null = null
         // 无完整实时快照时整稿/自动提交均停用（最终由 submissionStillValid 再兜底）。
         let suppressAutoSend = staleInput || !hasLiveInput || steerOverlap
         let tailUnresolved = false
-        if (staleInput && tailPending) {
+        if (segmented && segmentedEpoch !== undefined) {
+          // 多段流式中间结果：本段定稿只替换自己那一段，其他未定稿段继续保留。
+          const next = voiceApplyFinal(voiceStateRef.current, draftRef.current, segmentedEpoch, trimmed)
+          if (writeSegmentedDraft(next)) {
+            nextDraft = draftRef.current
+          } else {
+            tailUnresolved = true
+          }
+        } else if (staleInput && tailPending) {
           // 输入已变化且临时尾还可能在草稿里：旧坐标不再可信，保留 preview 交给找回。
           tailUnresolved = true
         } else if (stashedSessionDrafts.has(sid)) {
@@ -5555,6 +5677,7 @@ export function MicButton({
       currentPreviewRef.current = null
       enterEpochRef.current++
       lastPartialRef.current = ''
+      voiceStateRef.current = makeVoiceDraftState()
       if (localRef.current !== 'off') void exitModeRef.current('manual', prevSid)
     }
     setUnwritten(null)
@@ -5626,6 +5749,7 @@ export function MicButton({
         const written = currentPreview && currentPreview.sid === sessionId ? currentPreview.preview : undefined
         if (written) removeWrittenTail(written)
         lastPartialRef.current = ''
+        voiceStateRef.current = makeVoiceDraftState()
         if (currentPreviewRef.current?.sid === sessionId) currentPreviewRef.current = null
         engine.setMode?.(next.mode === 'hold' ? 'hold' : 'toggle')
         bus.setUi({ partial: '' })
@@ -5970,6 +6094,7 @@ export function MicButton({
                 const currentPreview = currentPreviewRef.current
                 const written = currentPreview && currentPreview.sid === flushSid ? currentPreview.preview : undefined
                 lastPartialRef.current = ''
+                voiceStateRef.current = makeVoiceDraftState()
                 if (currentPreviewRef.current?.sid === flushSid) currentPreviewRef.current = null
                 if (written) removeWrittenTail(written)
               }
@@ -6067,6 +6192,8 @@ export function MicButton({
   // Issue #15 批 3：partial 回填的尾记录——定稿时从草稿末尾剥掉它再拼定稿文本
   // （composeDraft 的 tail 参数；防 partial 被 double-append）。
   const lastPartialRef = useRef('')
+  /** 多段流式中间结果（按 epoch 保存；见 voice-draft.ts）。 */
+  const voiceStateRef = useRef(makeVoiceDraftState())
   /** 当前引擎最近一次成功写入草稿的临时尾；切会话时据此登记安全清理。 */
   const currentPreviewRef = useRef<{ sid: string; preview: DraftPreview } | null>(null)
   // Issue #15 批 3（审查 I-2）：提交在途标记——submitDraftNow 后宿主清草稿/re-render
