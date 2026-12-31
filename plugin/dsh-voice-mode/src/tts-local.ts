@@ -455,7 +455,7 @@ export function createSherpaLocalEngine(options: LocalEngineOptions): TtsEngine 
     updateVoice(nextVoice: string, nextRate?: number): void {
       voice = nextVoice || voice
       if (typeof nextRate === 'number' && Number.isFinite(nextRate)) {
-        speed = Math.min(2, Math.max(0.5, nextRate))
+        speed = Math.min(4, Math.max(0.25, nextRate))
       }
     },
     status(): TtsEngineStatus {
@@ -495,7 +495,7 @@ export function createSherpaLocalEngine(options: LocalEngineOptions): TtsEngine 
       const sid = spec.toSid(opts.voice ?? voice)
       const spd =
         typeof opts.rate === 'number' && Number.isFinite(opts.rate)
-          ? Math.min(2, Math.max(0.5, opts.rate))
+          ? Math.min(4, Math.max(0.25, opts.rate))
           : speed
       // 批 4 / ADR-0007 步 1：解析 emotion 标签为段序列（break/whisper/laugh/sigh/emphasis）。
       // 处理点全收在 synthesize 内部，tts-queue pump 与帧协议零触碰（I4/I5 天然无风险）。

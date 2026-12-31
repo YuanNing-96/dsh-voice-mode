@@ -3522,7 +3522,7 @@ export function VoiceSettingsCard({
                   />
                 </Row>
                 <Row name="rate" desc={tr('descRate')}>
-                  <NumberField score={scope} field="rate" value={value.rate ?? 1.1} min={0.5} max={2} step={0.1} />
+                  <NumberField score={scope} field="rate" value={value.rate ?? 1.1} min={0.25} max={4} step={0.1} />
                 </Row>
                 {/* 引擎实时状态 + 一键测试朗读（遵循「选服务 → 配密钥与音色 → 一键验证」的自然因果顺序）。 */}
                 <div

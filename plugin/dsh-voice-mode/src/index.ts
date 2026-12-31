@@ -492,7 +492,7 @@ export function createVoiceSettingsSchema(defs?: Partial<VoiceSettingsValue>): z
       .description(
         DESC.voice,
       ),
-    rate: z.number().min(0.5).max(2).default(d.rate).description(DESC.rate),
+    rate: z.number().min(0.25).max(4).default(d.rate).description(DESC.rate),
     interruptLevel: z
       .union([z.const(0), z.const(1), z.const(2)])
       .default(d.interruptLevel)
@@ -855,7 +855,7 @@ export const Config: z<Config> = z.object({
   // （createVoiceSettingsSchema）逐字段一致。早年 Config 层是裸 z.number()——cordis.patch.yml
   // 手滑写 rate:5 会得到五倍速朗读、silenceMs:10 会把每句话按音节碎切，且没有任何一层会拦。
   // 两层同界：Config 是 baseline、settings schema 是覆盖层，任一层失守都让非法值直达运行时。
-  rate: z.number().min(0.5).max(2).default(1.1),
+  rate: z.number().min(0.25).max(4).default(1.1),
   interruptLevel: z.union([z.const(0), z.const(1), z.const(2)]).default(0),
   silenceMs: z.number().min(500).max(30000).default(1500),
   idleTimeoutMinutes: z.number().min(-1).max(120).default(5),
@@ -1456,12 +1456,15 @@ export function apply(ctx: Context, config: Config): void {
   let activeKokoroModel: KokoroModel = vset.kokoroModel
 
   // --- TTS 队列（§8.4）：逐句合成后经 SSE 广播；epoch 机制支撑打断。 ---
+  const ttsErrorReason = (error?: string): string =>
+    redactSecrets(error ?? '').replace(/\s+/g, ' ').trim().slice(0, 300)
   const queue = new TtsQueue({
     engine: makeEngine(engineKind),
-    onError: (sessionId) => broadcast('tts-error', { sessionId }),
+    onError: (sessionId, error) => broadcast('tts-error', { sessionId, error: ttsErrorReason(error) }),
     // 单句重试耗尽被跳过：显式下行（客户端提示 + 诊断），不再静默丢句。
     // streak = 连续被跳过的句数：客户端据此区分偶发抖动与「云端整体不可用」（如服务端拒绝握手）。
-    onSkip: (sessionId, text, streak) => broadcast('tts-skip', { sessionId, text: text.slice(0, 80), streak }),
+    onSkip: (sessionId, text, streak, error) =>
+      broadcast('tts-skip', { sessionId, text: text.slice(0, 80), streak, error: ttsErrorReason(error) }),
     onRetry: (sessionId, attempt, maxAttempts) => broadcast('tts-retry', { sessionId, attempt, maxAttempts }),
     onIdle: (sessionId) => { ttsDebug(`idle sid=${sessionId}`); broadcast('tts-idle', { sessionId, turn: turnOfSession.get(sessionId)?.turn }) },
     // R15（Issue #15 Important-2 host 侧接线）：onIdle 降级为「候选空闲」——「队列排空」不等于
@@ -2081,7 +2084,7 @@ export function apply(ctx: Context, config: Config): void {
             const parsed = JSON.parse(body || '{}') as { voice?: unknown; rate?: unknown }
             voice = String(parsed.voice ?? '').trim()
             if (typeof parsed.rate === 'number' && Number.isFinite(parsed.rate)) {
-              rate = Math.min(2, Math.max(0.5, parsed.rate))
+              rate = Math.min(4, Math.max(0.25, parsed.rate))
             }
           } catch {
             // malformed body → voice '' → 400 below

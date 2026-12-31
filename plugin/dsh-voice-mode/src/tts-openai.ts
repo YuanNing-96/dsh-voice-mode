@@ -227,7 +227,19 @@ export class OpenAiTtsEngine implements TtsEngine {
       if (!res.ok) {
         // R5 复核：401 时厂商可能回显 key 片段，而这条消息会进日志 → 限流读取并先脱敏再拼（ADR-0013）。
         const rawErr = await readResponseBytes(res, MAX_ERROR_BYTES, true).then((b) => b.toString('utf8'), () => '')
-        const detail = redactBodySnippet(rawErr)
+        // 优先使用服务端 JSON 里的 error.message（如 "speed must be within 0.25..4.0"），
+        // 保留 HTTP 状态码；解析失败时退回原始响应片段。两路都先脱敏再回传 UI/日志。
+        let providerMessage = ''
+        try {
+          const parsed = JSON.parse(rawErr) as { error?: unknown; message?: unknown }
+          if (parsed?.error && typeof parsed.error === 'object') {
+            const m = (parsed.error as { message?: unknown }).message
+            if (typeof m === 'string') providerMessage = m
+          } else if (typeof parsed?.message === 'string') providerMessage = parsed.message
+        } catch {
+          // 非 JSON（HTML/纯文本）：使用原始片段
+        }
+        const detail = redactBodySnippet(providerMessage || rawErr)
         throw new OpenAiTtsError('openai_http_error', `HTTP ${res.status}${detail ? `: ${detail}` : ''}`)
       }
       const ctype = (res.headers.get('content-type') ?? '').toLowerCase()

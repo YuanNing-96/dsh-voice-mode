@@ -16,6 +16,12 @@ import { stripEmotionTags } from './emotion.ts'
 import { redactSecrets } from './redact.ts'
 import type { TtsEngineKind } from './engine-kind.ts'
 
+/** 合成异常的人类可读原因（用于回传 UI；完整脱敏由宿主在广播前统一做）。 */
+const errorMessage = (error: unknown): string => {
+  const text = error instanceof Error ? error.message : String(error ?? '')
+  return text.trim() || 'unknown error'
+}
+
 /** 合成引擎统一接口（云端/本地实现互替）。 */
 export interface TtsEngine {
   /** 产出音频的 MIME（audio/mpeg = Edge；audio/wav = 本地 VITS/Kokoro）。 */
@@ -344,10 +350,10 @@ export class TtsQueue {
   private seq = 0
   private readonly listeners = new Set<FrameListener>()
   private engine: TtsEngine
-  /** TTS 全体不可达通知（每会话去重，成功后复位）。 */
-  private readonly onError?: (sessionId: string) => void
+  /** TTS 全体不可达通知（每会话去重，成功后复位）；error 为最后一次合成失败原因。 */
+  private readonly onError?: (sessionId: string, error?: string) => void
   /** 单句合成重试耗尽被跳过通知；onRetry 为单句重试进度通知，synthBudgetMs 为单句重试总预算。 */
-  private readonly onSkip?: (sessionId: string, text: string, streak: number) => void
+  private readonly onSkip?: (sessionId: string, text: string, streak: number, error?: string) => void
   private readonly onRetry?: (sessionId: string, attempt: number, maxAttempts: number) => void
   private readonly synthBudgetMs: number
   /** 某会话队列跑空（无在途、无积压）：「说完就关」据此判定朗读真正结束；口径见 openTurns。 */
@@ -428,8 +434,8 @@ export class TtsQueue {
 
   constructor(options: {
     engine: TtsEngine
-    onError?: (sessionId: string) => void
-    onSkip?: (sessionId: string, text: string, streak: number) => void
+    onError?: (sessionId: string, error?: string) => void
+    onSkip?: (sessionId: string, text: string, streak: number, error?: string) => void
     onRetry?: (sessionId: string, attempt: number, maxAttempts: number) => void
     onIdle?: (sessionId: string) => void
     /** R15：置 true 后 onIdle 只在 host 确认回合结束（noteTurnEnd）后发出；synthBudgetMs 限制单句总重试耗时。 */
@@ -692,6 +698,7 @@ export class TtsQueue {
         const MAX_SYNTH_ATTEMPTS = 3
         const startedAt = Date.now()
         let buf: Buffer | null = null
+        let lastError: string | undefined
         // 远程引擎按真实字节嗅探出的 MIME：必须与本句字节一同传递，不能读引擎级「最近一次」。
         let frameMime: string | null = null
         for (let attempt = 0; attempt < MAX_SYNTH_ATTEMPTS; attempt++) {
@@ -714,6 +721,7 @@ export class TtsQueue {
             }
             break
           } catch (e) {
+            lastError = errorMessage(e)
             console.warn(`[dsh-voice-mode] synthesis failed (${attempt + 1}/${MAX_SYNTH_ATTEMPTS}): ${redactSecrets(e)}`)
             // 被打断/关闭后不再重试：epoch 已变（cancel/interrupt 会先 bump epoch）或队列已关，
             // 继续 sleep+重试只是白等（实测：切焦点时多出 400ms 空转，测试与真机都受影响）。
@@ -739,7 +747,7 @@ export class TtsQueue {
           // 重试耗尽：跳过该句（不阻塞队列），但**显式通知**调用方——静默丢句在真机上
           // 表现为「AI 回复偶尔整条/某句不朗读」，用户无从判断是网络还是功能坏了。
           q.failStreak++
-          this.onSkip?.(sessionId, item.text, q.failStreak)
+          this.onSkip?.(sessionId, item.text, q.failStreak, lastError)
           // A2 审计 Important：errorNotified 只在外层 catch 置位（注释自述近乎不可达），
           // 于是恒失败时 while 继续空转、1s→8s 退避永不生效（实测 3 句恒失败 = 9 次调用、0 个≥1s 定时器）。
           // 连败 2 句即视为「引擎整体不可用」：置位并 break，交给 finally 的统一退避。
@@ -807,7 +815,7 @@ export class TtsQueue {
       console.warn(`[dsh-voice-mode] TTS unavailable: sid=${sessionId} err=${redactSecrets(e)}`)
       if (!q.errorNotified) {
         q.errorNotified = true
-        this.onError?.(sessionId)
+        this.onError?.(sessionId, errorMessage(e))
       }
     } finally {
       q.activeTurn = undefined

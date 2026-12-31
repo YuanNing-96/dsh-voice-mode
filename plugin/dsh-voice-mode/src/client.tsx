@@ -2185,15 +2185,17 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     // 不朗读」根因之一）。ttsNotice 由下一次成功播音清除（play 路径 setUi ttsNotice:null）。
     source.addEventListener('tts-skip', (e: MessageEvent<string>) => {
       try {
-        const p = JSON.parse(e.data) as { sessionId?: string; text?: string; streak?: number }
+        const p = JSON.parse(e.data) as { sessionId?: string; text?: string; streak?: number; error?: string }
         if (p.sessionId !== activeSessionId) return
         ttsRetryActive = false
         // 连续 ≥2 句失败：不是偶发抖动而是朗读服务整体不可用——给可行动的提示（切本地引擎），
         // 并在首次越线时弹一次 toast（状态条的 ttsNotice 优先级最低，回复期间常被「思考中」遮蔽）。
         const down = (p.streak ?? 1) >= 2
-        const msg = down ? t('ttsUnavailableNotice') : t('ttsSkipNotice')
+        const reason = (p.error ?? '').trim()
+        const base = down ? t('ttsUnavailableNotice') : t('ttsSkipNotice')
+        const msg = reason ? `${base}${t('ttsFailureReason', { reason })}` : base
         ui.ttsNotice = msg
-        if (down && p.streak === 2) {
+        if (down || reason) {
           ui.error = msg
           setTimeout(() => {
             if (ui.error === msg) {
@@ -2210,12 +2212,15 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     })
     source.addEventListener('tts-error', (e: MessageEvent<string>) => {
       try {
-        const p = JSON.parse(e.data) as { sessionId?: string }
+        const p = JSON.parse(e.data) as { sessionId?: string; error?: string }
         if (p.sessionId === activeSessionId) {
           // 批 H 任务 1：TTS 失败时除状态条 ttsNotice 持续提示，再弹一次 3s error toast
           // （与 idleTimeoutQuit 共用模式：3 秒后清，且仅清与本提示相同的 error，避免冲掉用户输入
           // 中或别的并发错误）。ttsNotice 保留直到下次成功播音。
-          const failMsg = t('ttsNoticeFail')
+          const reason = (p.error ?? '').trim()
+          const failMsg = reason
+            ? `${t('ttsNoticeFail')}${t('ttsFailureReason', { reason })}`
+            : t('ttsNoticeFail')
           ui.ttsNotice = failMsg
           ui.error = failMsg
           notify()
@@ -4681,7 +4686,7 @@ export function MicButton({
             }
           }
           const rawRate = typeof cfg.rate === 'number' ? cfg.rate : typeof sv.rate === 'number' ? sv.rate : 1.1
-          const pr = Math.min(2, Math.max(0.5, rawRate))
+          const pr = Math.min(4, Math.max(0.25, rawRate))
           const myProbe = enterEpochRef.current
           const markDown = (msg: string): void => {
             if (enterEpochRef.current !== myProbe || localRef.current === 'off') return

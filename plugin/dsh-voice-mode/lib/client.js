@@ -2421,6 +2421,7 @@ var zh = {
   stateVoiceMode: "\u8BED\u97F3\u6A21\u5F0F",
   ttsNoticeFail: "\u6717\u8BFB\u8FDE\u63A5\u5931\u8D25\uFF1A\u6B63\u5728\u91CD\u8BD5\u2026",
   ttsSkipNotice: "\u6709\u4E00\u53E5\u6717\u8BFB\u5931\u8D25\uFF0C\u5DF2\u8DF3\u8FC7\uFF08\u53EF\u91CD\u53D1\u8FD9\u6761\u6D88\u606F\uFF09",
+  ttsFailureReason: "\uFF1A{reason}",
   ttsUnavailableNotice: "\u6717\u8BFB\u8FDE\u7EED\u5931\u8D25\uFF1A\u4E91\u7AEF\u6717\u8BFB\u6682\u4E0D\u53EF\u7528\u3002\u53EF\u7A0D\u540E\u518D\u8BD5\uFF0C\u6216\u5728\u8BBE\u7F6E\u91CC\u628A\u6717\u8BFB\u5F15\u64CE\u5207\u6362\u4E3A\u672C\u5730 VITS / Kokoro",
   replayLastLabel: "\u91CD\u64AD\u4E0A\u4E00\u53E5",
   replayTurnLabel: "\u91CD\u64AD\u4E0A\u4E00\u8F6E",
@@ -2629,7 +2630,7 @@ var zh = {
   previewAuth: "\u670D\u52A1\u7AEF\u62D2\u7EDD\u9274\u6743\uFF1AAPI Key \u7F3A\u5931\u6216\u65E0\u6548",
   errRemoteTts: "\u6717\u8BFB\u670D\u52A1\u8FDE\u4E0D\u4E0A\u3001\u62A5\u9519\u6216\u592A\u6162\uFF1B\u914D\u7F6E\u4E86\u56DE\u9000\u65F6\u8FD9\u671F\u95F4\u7528\u672C\u5730\u5F15\u64CE\u6717\u8BFB",
   descVoiceKokoro: "Kokoro \u4E2D\u82F1\u97F3\u8272\uFF08103 \u4E2A\u5168\u90E8\u5217\u51FA\uFF0C\u4E0B\u62C9\u9009\u6216 \u25C0\u25B6 \u5207\u6362\uFF1B48-51 \u4E2D\u6587\u540D\uFF0C\u5176\u4F59\u6309\u7F16\u53F7+\u5B9E\u6D4B\u6027\u522B\u6807\u6CE8\uFF0C\u4E2D\u82F1\u6DF7\u8BFB\u5747\u53EF\uFF09",
-  descRate: "\u6717\u8BFB\u8BED\u901F\u500D\u7387\uFF080.5 \u6162\u901F \uFF5E 2.0 \u5FEB\u901F\uFF0C1.1 \u9ED8\u8BA4\uFF1B\u8BA9\u56DE\u590D\u66F4\u7D27\u51D1\uFF09",
+  descRate: "\u6717\u8BFB\u8BED\u901F\u500D\u7387\uFF080.25 \u6162\u901F \uFF5E 4.0 \u5FEB\u901F\uFF0C\u9ED8\u8BA4 1.1\uFF09\u3002\u5EFA\u8BAE\u8303\u56F4 0.5\u20132.0\uFF1B\u8D85\u51FA\u8FD9\u4E2A\u8303\u56F4\u6709\u6982\u7387\u4E0D\u88AB\u5F53\u524D\u6717\u8BFB\u5F15\u64CE\u652F\u6301\uFF0C\u6216\u6548\u679C\u4E0D\u7A33\u5B9A\u3002",
   descInterrupt: "\u53D1\u58F0\u6253\u65AD\u7075\u654F\u5EA6\uFF080 \u9AD8\u95E8\u69DB \u22480.3s \u786E\u8BA4 / 1 \u4E2D\u95E8\u69DB \u22480.2s / 2 \u4F4E\u95E8\u69DB \u22480.1s\uFF0C\u6700\u7075\u654F\uFF09\uFF1B\u503C\u8D8A\u4F4E\u95E8\u69DB\u8D8A\u9AD8\uFF0C\u8D8A\u96BE\u6253\u65AD",
   descBargeIn: "\u6253\u65AD\u65B9\u5F0F\uFF08detect \u81EA\u52A8\u63A2\u6D4B\u672C\u673A\u56DE\u58F0\u6D88\u9664\u72B6\u6001\u3001\u672A\u751F\u6548\u65F6\u5207\u4E3A\u6717\u8BFB\u671F\u957F\u6309\u6253\u65AD\uFF0C\u9ED8\u8BA4\uFF1Bauto \u5F3A\u5236\u81EA\u52A8\u6253\u65AD\uFF1A\u5F00\u53E3\u5373\u6253\u65AD\uFF0C\u8033\u673A/\u5B89\u9759\u73AF\u5883\u63A8\u8350\uFF1Bmanual \u624B\u52A8\u6253\u65AD\uFF1A\u5916\u653E\u63A8\u8350\u2014\u2014\u7A7A\u95F2\u65F6\u53EF\u76F4\u63A5\u8BF4\u8BDD\u6216\u8BF4\u5524\u9192\u8BCD\uFF0CAI \u6717\u8BFB\u4E2D\u4EC5\u6309\u4F4F\u9EA6\u514B\u98CE/Ctrl \u624D\u6253\u65AD\u5E76\u6536\u97F3\uFF0C\u56DE\u58F0\u4E0D\u4F1A\u8BEF\u89E6\u53D1\u81EA\u6253\u65AD\uFF09",
   bargeInDetect: "\u81EA\u52A8\u63A2\u6D4B",
@@ -2947,6 +2948,7 @@ var en = {
   stateVoiceMode: "Voice Mode",
   ttsNoticeFail: "Read-aloud connection failed: retrying\u2026",
   ttsSkipNotice: "One sentence failed to read and was skipped (resend the message to retry)",
+  ttsFailureReason: ": {reason}",
   ttsUnavailableNotice: "Read-aloud keeps failing: cloud TTS is unavailable. Try again later, or switch the read-aloud engine to local VITS / Kokoro in settings",
   replayLastLabel: "Replay last sentence",
   replayTurnLabel: "Replay last reply",
@@ -3153,7 +3155,7 @@ var en = {
   previewAuth: "The server rejected authentication: API key missing or invalid",
   errRemoteTts: "The TTS server is unreachable, failing or too slow; the local fallback reads aloud meanwhile if one is configured",
   descVoiceKokoro: "Kokoro zh-en voices (103; \u25C0\u25B6 to cycle; 48-51 named Chinese, others numbered with measured gender; mixed zh-en supported)",
-  descRate: "Speech rate (0.5 slow \u2013 2.0 fast, 1.1 default; more compact replies)",
+  descRate: "Speech rate (0.25 slow \u2013 4.0 fast, default 1.1). Recommended range: 0.5\u20132.0; outside it, the current TTS engine may not support the value or the result may be unstable.",
   descInterrupt: "Interrupt sensitivity (0 high \u22480.3 s confirm / 1 medium \u22480.2 s / 2 low \u22480.1 s, most responsive); lower = higher barrier = harder to interrupt",
   descBargeIn: "Barge-in mode (detect: auto-probe native echo cancellation and switch playback to hold-to-interrupt when inactive \u2014 default; auto: force interrupt by speaking \u2014 headphones/quiet; manual: recommended for speakers \u2014 speak directly or say the wake word when idle, and hold mic/Ctrl to interrupt while the agent is playing so speaker echo never self-interrupts)",
   bargeInDetect: "Auto-detect",
@@ -7789,7 +7791,7 @@ function VoiceSettingsCard({
               )
             }
           ),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "rate", desc: t("descRate"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "rate", value: value.rate ?? 1.1, min: 0.5, max: 2, step: 0.1 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "rate", desc: t("descRate"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "rate", value: value.rate ?? 1.1, min: 0.25, max: 4, step: 0.1 }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
             "div",
             {
@@ -9752,9 +9754,11 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
         if (p.sessionId !== activeSessionId) return;
         ttsRetryActive = false;
         const down = (p.streak ?? 1) >= 2;
-        const msg = down ? t("ttsUnavailableNotice") : t("ttsSkipNotice");
+        const reason = (p.error ?? "").trim();
+        const base = down ? t("ttsUnavailableNotice") : t("ttsSkipNotice");
+        const msg = reason ? `${base}${t("ttsFailureReason", { reason })}` : base;
         ui.ttsNotice = msg;
-        if (down && p.streak === 2) {
+        if (down || reason) {
           ui.error = msg;
           setTimeout(() => {
             if (ui.error === msg) {
@@ -9772,7 +9776,8 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
       try {
         const p = JSON.parse(e.data);
         if (p.sessionId === activeSessionId) {
-          const failMsg = t("ttsNoticeFail");
+          const reason = (p.error ?? "").trim();
+          const failMsg = reason ? `${t("ttsNoticeFail")}${t("ttsFailureReason", { reason })}` : t("ttsNoticeFail");
           ui.ttsNotice = failMsg;
           ui.error = failMsg;
           notify();
@@ -11724,7 +11729,7 @@ function MicButton({
             }
           };
           const rawRate = typeof cfg.rate === "number" ? cfg.rate : typeof sv.rate === "number" ? sv.rate : 1.1;
-          const pr = Math.min(2, Math.max(0.5, rawRate));
+          const pr = Math.min(4, Math.max(0.25, rawRate));
           const myProbe = enterEpochRef.current;
           const markDown = (msg) => {
             if (enterEpochRef.current !== myProbe || localRef.current === "off") return;

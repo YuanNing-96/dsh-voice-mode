@@ -78,11 +78,12 @@ console.log('C1 单句重试耗尽必须显式通知（不再静默丢句）')
 await t('失败句重试 3 次后跳过，且触发 onSkip（带原句文本）', async () => {
   const engine = makeStubEngine(['会失败的句子'])
   const skipped = []
-  const q = new TtsQueue({ engine, onError: () => {}, onSkip: (sid, text) => skipped.push({ sid, text }) })
+  const q = new TtsQueue({ engine, onError: () => {}, onSkip: (sid, text, _streak, error) => skipped.push({ sid, text, error }) })
   q.enqueue('s1', '会失败的句子')
   assert.ok(await waitFor(() => skipped.length === 1), 'onSkip 未被调用——静默丢句回归')
   assert.equal(skipped[0].sid, 's1')
   assert.equal(skipped[0].text, '会失败的句子')
+  assert.match(skipped[0].error ?? '', /ETIMEDOUT \(stub\)/, 'onSkip 必须带上最后一次合成失败原因')
   assert.equal(
     engine.calls.filter((c) => c === '会失败的句子').length,
     3,
@@ -145,11 +146,13 @@ const queueSrc = readFileSync(join(here, '..', 'src', 'tts-queue.ts'), 'utf8')
 const indexSrc = readFileSync(join(here, '..', 'src', 'index.ts'), 'utf8')
 
 await t('C1 链：tts-queue 通知 → index 广播 tts-skip → 客户端提示', () => {
-  assert.ok(/this\.onSkip\?\.\(sessionId, item\.text, q\.failStreak\)/.test(queueSrc), 'tts-queue 缺 onSkip 调用')
+  assert.ok(/this\.onSkip\?\.\(sessionId, item\.text, q\.failStreak, lastError\)/.test(queueSrc), 'tts-queue 缺 onSkip 调用/失败原因')
   assert.ok(/broadcast\('tts-skip'/.test(indexSrc), 'index 缺 tts-skip 广播')
   assert.ok(/addEventListener\('tts-skip'/.test(clientSrc), '客户端缺 tts-skip 处理')
   assert.ok(/t\('ttsSkipNotice'\)/.test(clientSrc), '客户端缺 ttsSkipNotice 文案引用')
   assert.ok(/broadcast\('tts-skip',\s*\{[^}]*\bstreak\b/.test(indexSrc), 'tts-skip 广播体必须携带 streak 字段（客户端据此区分偶发抖动与云端整体不可用）')
+  assert.ok(/broadcast\('tts-skip',\s*\{[^}]*\berror\b/.test(indexSrc), 'tts-skip 广播体必须携带失败原因 error')
+  assert.ok(/const reason = \(p\.error \?\? ''\)\.trim\(\)/.test(clientSrc), '客户端未消费 tts-skip 的失败原因')
   assert.ok(/\(p\.streak \?\? 1\)\s*>=\s*2/.test(clientSrc), '客户端缺 streak 消费（down 阈值判定）——广播带字段而客户端不读 = 死字段')
   assert.ok(/t\('ttsUnavailableNotice'\)/.test(clientSrc), '客户端缺 ttsUnavailableNotice（连续失败的可行动提示）')
 })

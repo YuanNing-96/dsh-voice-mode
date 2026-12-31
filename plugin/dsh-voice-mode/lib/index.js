@@ -2663,6 +2663,10 @@ function createAsrReplacer2(rules, onHit) {
 
 // src/tts-queue.ts
 import { MsEdgeTTS, OUTPUT_FORMAT } from "./msedge-tts.cjs";
+var errorMessage = (error) => {
+  const text = error instanceof Error ? error.message : String(error ?? "");
+  return text.trim() || "unknown error";
+};
 var MP3_MAGIC = 255;
 var TTS_METADATA = { wordBoundaryEnabled: false, sentenceBoundaryEnabled: false };
 var EDGE_VOICES_TIMEOUT_MS = 3e4;
@@ -2814,7 +2818,7 @@ var TtsQueue = class {
   seq = 0;
   listeners = /* @__PURE__ */ new Set();
   engine;
-  /** TTS 全体不可达通知（每会话去重，成功后复位）。 */
+  /** TTS 全体不可达通知（每会话去重，成功后复位）；error 为最后一次合成失败原因。 */
   onError;
   /** 单句合成重试耗尽被跳过通知；onRetry 为单句重试进度通知，synthBudgetMs 为单句重试总预算。 */
   onSkip;
@@ -3096,6 +3100,7 @@ var TtsQueue = class {
         const MAX_SYNTH_ATTEMPTS = 3;
         const startedAt = Date.now();
         let buf = null;
+        let lastError;
         let frameMime = null;
         for (let attempt = 0; attempt < MAX_SYNTH_ATTEMPTS; attempt++) {
           if (item.epoch !== q.epoch) break;
@@ -3111,6 +3116,7 @@ var TtsQueue = class {
             }
             break;
           } catch (e) {
+            lastError = errorMessage(e);
             console.warn(`[dsh-voice-mode] synthesis failed (${attempt + 1}/${MAX_SYNTH_ATTEMPTS}): ${redactSecrets(e)}`);
             if (item.epoch !== q.epoch || this.closed) break;
             const sleepMs = 400 * (attempt + 1);
@@ -3129,7 +3135,7 @@ var TtsQueue = class {
         if (item.epoch !== q.epoch) continue;
         if (buf === null) {
           q.failStreak++;
-          this.onSkip?.(sessionId, item.text, q.failStreak);
+          this.onSkip?.(sessionId, item.text, q.failStreak, lastError);
           if (q.failStreak >= 2) {
             q.errorNotified = true;
             break;
@@ -3178,7 +3184,7 @@ var TtsQueue = class {
       console.warn(`[dsh-voice-mode] TTS unavailable: sid=${sessionId} err=${redactSecrets(e)}`);
       if (!q.errorNotified) {
         q.errorNotified = true;
-        this.onError?.(sessionId);
+        this.onError?.(sessionId, errorMessage(e));
       }
     } finally {
       q.activeTurn = void 0;
@@ -3555,7 +3561,7 @@ function createSherpaLocalEngine(options) {
     updateVoice(nextVoice, nextRate) {
       voice = nextVoice || voice;
       if (typeof nextRate === "number" && Number.isFinite(nextRate)) {
-        speed = Math.min(2, Math.max(0.5, nextRate));
+        speed = Math.min(4, Math.max(0.25, nextRate));
       }
     },
     status() {
@@ -3588,7 +3594,7 @@ function createSherpaLocalEngine(options) {
       await ensureReady();
       if (closed) throw new Error("local TTS engine closed");
       const sid = spec.toSid(opts.voice ?? voice);
-      const spd = typeof opts.rate === "number" && Number.isFinite(opts.rate) ? Math.min(2, Math.max(0.5, opts.rate)) : speed;
+      const spd = typeof opts.rate === "number" && Number.isFinite(opts.rate) ? Math.min(4, Math.max(0.25, opts.rate)) : speed;
       const segments = parseEmotionTags(text);
       if (segments.length === 0) {
         return Buffer.alloc(0);
@@ -3728,6 +3734,7 @@ var en = {
   stateVoiceMode: "Voice Mode",
   ttsNoticeFail: "Read-aloud connection failed: retrying\u2026",
   ttsSkipNotice: "One sentence failed to read and was skipped (resend the message to retry)",
+  ttsFailureReason: ": {reason}",
   ttsUnavailableNotice: "Read-aloud keeps failing: cloud TTS is unavailable. Try again later, or switch the read-aloud engine to local VITS / Kokoro in settings",
   replayLastLabel: "Replay last sentence",
   replayTurnLabel: "Replay last reply",
@@ -3934,7 +3941,7 @@ var en = {
   previewAuth: "The server rejected authentication: API key missing or invalid",
   errRemoteTts: "The TTS server is unreachable, failing or too slow; the local fallback reads aloud meanwhile if one is configured",
   descVoiceKokoro: "Kokoro zh-en voices (103; \u25C0\u25B6 to cycle; 48-51 named Chinese, others numbered with measured gender; mixed zh-en supported)",
-  descRate: "Speech rate (0.5 slow \u2013 2.0 fast, 1.1 default; more compact replies)",
+  descRate: "Speech rate (0.25 slow \u2013 4.0 fast, default 1.1). Recommended range: 0.5\u20132.0; outside it, the current TTS engine may not support the value or the result may be unstable.",
   descInterrupt: "Interrupt sensitivity (0 high \u22480.3 s confirm / 1 medium \u22480.2 s / 2 low \u22480.1 s, most responsive); lower = higher barrier = harder to interrupt",
   descBargeIn: "Barge-in mode (detect: auto-probe native echo cancellation and switch playback to hold-to-interrupt when inactive \u2014 default; auto: force interrupt by speaking \u2014 headphones/quiet; manual: recommended for speakers \u2014 speak directly or say the wake word when idle, and hold mic/Ctrl to interrupt while the agent is playing so speaker echo never self-interrupts)",
   bargeInDetect: "Auto-detect",
@@ -4071,7 +4078,7 @@ var en = {
   descShowStatusBar: "Show the voice status pill beside the composer; click for details and quick actions. When off, state shows only on the mic button",
   descWakeWord: 'Wake word (default off; e.g. "Hey D"): recognition starts only after you say it, to avoid accidental triggers. You may say it together with your command ("Hey D, check the weather" \u2014 the wake word is stripped and never sent); it must be repeated after each utterance split or barge-in; inactive in hold-to-talk mode (in manual barge-in or when detect falls back to manual, the wake word still works when idle while playback requires holding mic/Ctrl to interrupt). Fault-tolerant matching (homophones / leading fillers); 3-4 characters recommended; not a dedicated KWS engine \u2014 noisy environments may delay or falsely trigger. Not supported in the non-streaming final mode',
   wakePlaceholder: "e.g. Hey D",
-  settingsCardDesc: "Local recognition, sentence-by-sentence read-aloud, and barge-in; four settings sections, saved automatically.",
+  settingsCardDesc: "Local recognition, sentence-by-sentence read-aloud, and barge-in; three settings sections, saved automatically.",
   settingsEffectiveNote: "When settings apply, in four tiers: \u2460 immediately \u2014 engine / voice / rate / Kokoro model precision (immediate when cached, else next download) / spoken format (applies to later replies) / read replies / status bar / caption overlay / interaction mode / auto-send / shortcuts / model mirror (next download attempt) / dedicated correction model (provider / model / reasoning effort); \u2461 next recognition \u2014 streaming recognition language / finalization re-transcription (SenseVoice) / ITN; \u2462 next utterance \u2014 silence threshold (endpoint; the send wait stays a fixed 1.2s); \u2463 next time you enter voice mode \u2014 interrupt sensitivity / barge-in mode / echo gate / auto-resume / wake word / tool beep / caption font / caption width / backchannel yielding / yield window / barge-in salvage / LLM correction / capture noise suppression / idle timeout. Items that take effect next time you enter voice mode are listed at the top of this card with their current effective values.",
   effectivePending: "{count} change(s) will apply next time you enter voice mode: {items}",
   valueOn: "On",
@@ -4601,7 +4608,16 @@ var OpenAiTtsEngine = class {
       });
       if (!res.ok) {
         const rawErr = await readResponseBytes(res, MAX_ERROR_BYTES2, true).then((b) => b.toString("utf8"), () => "");
-        const detail = redactBodySnippet(rawErr);
+        let providerMessage = "";
+        try {
+          const parsed = JSON.parse(rawErr);
+          if (parsed?.error && typeof parsed.error === "object") {
+            const m = parsed.error.message;
+            if (typeof m === "string") providerMessage = m;
+          } else if (typeof parsed?.message === "string") providerMessage = parsed.message;
+        } catch {
+        }
+        const detail = redactBodySnippet(providerMessage || rawErr);
         throw new OpenAiTtsError("openai_http_error", `HTTP ${res.status}${detail ? `: ${detail}` : ""}`);
       }
       const ctype = (res.headers.get("content-type") ?? "").toLowerCase();
@@ -5397,7 +5413,7 @@ function createVoiceSettingsSchema(defs) {
     voice: z2.string().default(d.voice).description(
       DESC.voice
     ),
-    rate: z2.number().min(0.5).max(2).default(d.rate).description(DESC.rate),
+    rate: z2.number().min(0.25).max(4).default(d.rate).description(DESC.rate),
     interruptLevel: z2.union([z2.const(0), z2.const(1), z2.const(2)]).default(d.interruptLevel).description(
       DESC.interruptLevel
     ),
@@ -5520,7 +5536,7 @@ var Config = z2.object({
   // （createVoiceSettingsSchema）逐字段一致。早年 Config 层是裸 z.number()——cordis.patch.yml
   // 手滑写 rate:5 会得到五倍速朗读、silenceMs:10 会把每句话按音节碎切，且没有任何一层会拦。
   // 两层同界：Config 是 baseline、settings schema 是覆盖层，任一层失守都让非法值直达运行时。
-  rate: z2.number().min(0.5).max(2).default(1.1),
+  rate: z2.number().min(0.25).max(4).default(1.1),
   interruptLevel: z2.union([z2.const(0), z2.const(1), z2.const(2)]).default(0),
   silenceMs: z2.number().min(500).max(3e4).default(1500),
   idleTimeoutMinutes: z2.number().min(-1).max(120).default(5),
@@ -5991,12 +6007,13 @@ function apply(ctx, config) {
   };
   let engineKind = asTtsEngineKind2(vset.ttsEngine ?? config.ttsEngine);
   let activeKokoroModel = vset.kokoroModel;
+  const ttsErrorReason = (error) => redactSecrets(error ?? "").replace(/\s+/g, " ").trim().slice(0, 300);
   const queue = new TtsQueue({
     engine: makeEngine(engineKind),
-    onError: (sessionId) => broadcast("tts-error", { sessionId }),
+    onError: (sessionId, error) => broadcast("tts-error", { sessionId, error: ttsErrorReason(error) }),
     // 单句重试耗尽被跳过：显式下行（客户端提示 + 诊断），不再静默丢句。
     // streak = 连续被跳过的句数：客户端据此区分偶发抖动与「云端整体不可用」（如服务端拒绝握手）。
-    onSkip: (sessionId, text, streak) => broadcast("tts-skip", { sessionId, text: text.slice(0, 80), streak }),
+    onSkip: (sessionId, text, streak, error) => broadcast("tts-skip", { sessionId, text: text.slice(0, 80), streak, error: ttsErrorReason(error) }),
     onRetry: (sessionId, attempt, maxAttempts) => broadcast("tts-retry", { sessionId, attempt, maxAttempts }),
     onIdle: (sessionId) => {
       ttsDebug(`idle sid=${sessionId}`);
@@ -6463,7 +6480,7 @@ function apply(ctx, config) {
             const parsed = JSON.parse(body || "{}");
             voice = String(parsed.voice ?? "").trim();
             if (typeof parsed.rate === "number" && Number.isFinite(parsed.rate)) {
-              rate = Math.min(2, Math.max(0.5, parsed.rate));
+              rate = Math.min(4, Math.max(0.25, parsed.rate));
             }
           } catch {
           }

@@ -175,14 +175,14 @@ console.log('I3 + M7 zod 界（两层一致）')
 await t('Config 数值字段与 settings schema 同界', () => {
   const cfg = indexSrc.slice(indexSrc.indexOf('export const Config:'), indexSrc.indexOf('/**\n * 0.1.7+ 路径 B'))
   const expect = [
-    ['rate', 0.5, 2],
+    ['rate', 0.25, 4],
     ['silenceMs', 500, 30000],
     ['idleTimeoutMinutes', -1, 120],
     ['echoGateDb', 3, 12],
     ['yieldMs', 500, 3000],
   ]
   for (const [field, min, max] of expect) {
-    // 形如 `rate: z.number().min(0.5).max(2).default(1.1)`——链上可能还有 .description(...)
+    // 形如 `rate: z.number().min(0.25).max(4).default(1.1)`——链上可能还有 .description(...)
     const m = new RegExp(`${field}: z\\.number\\(\\)((?:\\.(?:min|max)\\([^)]*\\))*)\\.default`).exec(cfg)
     assert.ok(m, `Config.${field} 不是 z.number().min().max().default 形态`)
     assert.ok(m[1].includes(`.min(${min})`), `Config.${field} 缺 .min(${min})`)
