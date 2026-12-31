@@ -126,3 +126,4 @@ test/issue93-settings-wiring.test.mjs
 test/voice-writeback.test.mjs
 test/voice-e2e.test.mjs
 test/release-workflow-gate.test.mjs
+test/asr-openai.test.mjs

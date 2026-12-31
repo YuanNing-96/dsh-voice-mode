@@ -234,6 +234,8 @@ export interface VoiceSettingsValue {
   autoResume: boolean
   /** 交互模式：toggle 持续聆听+自动端点断句；hold 按住说话、松手发送；once 说完一段、回复读完后自动退出。 */
   mode: 'toggle' | 'hold' | 'once'
+  /** 语音对话模式：both 输入+朗读；input 仅语音输入；read 仅朗读。 */
+  voiceMode: 'both' | 'input' | 'read'
   /** 朗读回复：voice 仅语音模式（默认）；always 当前可见会话的每条回复（含打字发送）；off 从不朗读。 */
   readAloud: 'voice' | 'always' | 'off'
   /** 字幕浮层（朗读时右下角显示当前句；默认开）。 */
@@ -259,6 +261,22 @@ export interface VoiceSettingsValue {
   streamingAsrModel: StreamingAsrModel
   /** P4：SenseVoice 定稿重译（带标点 + ITN；默认开，关=只用流式 zipformer，省 228MB 模型）。 */
   senseVoice: boolean
+  /** 是否显示流式草稿；false 时输入模式为“非流式定稿”，不显示边说边出的中间文字。 */
+  streamingDraft: boolean
+  /** 非流式定稿来源：streaming = 不用非流式（流式结果直接定稿）；local = SenseVoice；openai = 兼容接口。 */
+  finalProvider: 'streaming' | 'local' | 'openai'
+  /** 非流式定稿的 OpenAI 兼容接口地址（空 = 未配置；与朗读完全分开）。 */
+  finalBaseUrl: string
+  /** 非流式定稿的 OpenAI 兼容模型名。 */
+  finalModel: string
+  /** 非流式定稿的 OpenAI 兼容密钥（只存主机侧，不下发浏览器）。 */
+  finalApiKey: string
+  /** OpenAI 非流式定稿失败时是否回退本地 SenseVoice。 */
+  finalFallbackLocal: boolean
+  /** 朗读时在助手回复正文中高亮当前句。 */
+  highlightEnabled: boolean
+  /** 进入纯朗读模式时，是否先读当前最后一条已完成回复。 */
+  readCurrentReply: boolean
   /** 唤醒词（空 = 关；如「你好小D」）：待机态说出后激活，避免误触。 */
   wakeWord: string
   /** 工具调用提示音（默认关）：开启后 AI 调用工具时"滴"一声。 */
@@ -324,6 +342,7 @@ const VOICE_SETTINGS_DEFAULTS: VoiceSettingsValue = {
   autoSend: true,
   autoResume: false,
   mode: 'toggle',
+  voiceMode: 'both',
   readAloud: 'voice',
   showCaptions: true,
   showStatusBar: true,
@@ -336,6 +355,14 @@ const VOICE_SETTINGS_DEFAULTS: VoiceSettingsValue = {
   spokenFormat: true,
   streamingAsrModel: 'zh',
   senseVoice: true,
+  streamingDraft: true,
+  finalProvider: 'local',
+  finalBaseUrl: '',
+  finalModel: 'sensevoice',
+  finalApiKey: '',
+  finalFallbackLocal: true,
+  highlightEnabled: true,
+  readCurrentReply: false,
   wakeWord: '',
   toolBeep: false,
   senseITN: true,
@@ -387,6 +414,7 @@ const DESC = {
   autoSend: en.descAutoSend,
   autoResume: en.descAutoResume,
   mode: en.descMode,
+  voiceMode: en.descVoiceMode,
   readAloud: en.descReadAloud,
   showCaptions: en.descShowCaptions,
   showStatusBar: en.descShowStatusBar,
@@ -397,6 +425,14 @@ const DESC = {
   spokenFormat: en.descSpokenFormat,
   streamingAsrModel: en.descStreamingAsrModel,
   senseVoice: en.descSenseVoice,
+  streamingDraft: en.descStreamingDraft,
+  finalProvider: en.descFinalProvider,
+  finalBaseUrl: en.descFinalBaseUrl,
+  finalModel: en.descFinalModel,
+  finalApiKey: en.descFinalApiKey,
+  finalFallbackLocal: en.descFinalFallbackLocal,
+  highlightEnabled: en.descHighlight,
+  readCurrentReply: en.descReadCurrentReply,
   wakeWord: en.descWakeWord,
   toolBeep: en.descToolBeep,
   senseITN: en.descSenseITN,
@@ -453,7 +489,7 @@ export function createVoiceSettingsSchema(defs?: Partial<VoiceSettingsValue>): z
         DESC.interruptLevel,
       ),
     silenceMs: z.number().min(500).max(30000).default(d.silenceMs).description(DESC.silenceMs),
-    idleTimeoutMinutes: z.number().min(1).max(120).default(d.idleTimeoutMinutes).description(DESC.idleTimeoutMinutes),
+    idleTimeoutMinutes: z.number().min(-1).max(120).default(d.idleTimeoutMinutes).description(DESC.idleTimeoutMinutes),
     modelHost: z.string().default(d.modelHost).description(DESC.modelHost),
     autoSend: z.boolean().default(d.autoSend).description(DESC.autoSend),
     // 批 7N 重做 5/5：与 strings.ts descAutoResume 同步——明确「下次进入语音会话即生效」。
@@ -462,6 +498,10 @@ export function createVoiceSettingsSchema(defs?: Partial<VoiceSettingsValue>): z
       .union([z.const('toggle'), z.const('hold'), z.const('once')])
       .default(d.mode)
       .description(DESC.mode),
+    voiceMode: z
+      .union([z.const('both'), z.const('input'), z.const('read')])
+      .default(d.voiceMode)
+      .description(DESC.voiceMode),
     readAloud: z
       .union([z.const('voice'), z.const('always'), z.const('off')])
       .default(d.readAloud)
@@ -497,6 +537,17 @@ export function createVoiceSettingsSchema(defs?: Partial<VoiceSettingsValue>): z
       .boolean()
       .default(d.senseVoice)
       .description(DESC.senseVoice),
+    streamingDraft: z.boolean().default(d.streamingDraft).description(DESC.streamingDraft),
+    finalProvider: z
+      .union([z.const('streaming'), z.const('local'), z.const('openai')])
+      .default(d.finalProvider)
+      .description(DESC.finalProvider),
+    finalBaseUrl: z.string().default(d.finalBaseUrl).description(DESC.finalBaseUrl),
+    finalModel: z.string().default(d.finalModel).description(DESC.finalModel),
+    finalApiKey: z.string().role('secret').default(d.finalApiKey).description(DESC.finalApiKey),
+    finalFallbackLocal: z.boolean().default(d.finalFallbackLocal).description(DESC.finalFallbackLocal),
+    highlightEnabled: z.boolean().default(d.highlightEnabled).description(DESC.highlightEnabled),
+    readCurrentReply: z.boolean().default(d.readCurrentReply).description(DESC.readCurrentReply),
     wakeWord: z.string().default(d.wakeWord).description(DESC.wakeWord),
     toolBeep: z
       .boolean()
@@ -635,6 +686,8 @@ export interface Config {
   autoResume: boolean
   /** 交互模式：toggle 持续聆听+自动端点断句；hold 按住说话、松手发送；once 说完一段、回复读完后自动退出。 */
   mode: 'toggle' | 'hold' | 'once'
+  /** 语音对话模式：both 输入+朗读；input 仅语音输入；read 仅朗读。 */
+  voiceMode: 'both' | 'input' | 'read'
   /** 朗读回复：voice 仅语音模式（默认）；always 当前可见会话的每条回复（含打字发送）；off 从不朗读。 */
   readAloud: 'voice' | 'always' | 'off'
   /** 字幕浮层（朗读时右下角显示当前句；默认开）。 */
@@ -655,6 +708,18 @@ export interface Config {
   streamingAsrModel: StreamingAsrModel
   /** P4：SenseVoice 定稿重译（带标点 + ITN；默认开）。 */
   senseVoice: boolean
+  /** 是否显示流式草稿；false 时为非流式定稿模式。 */
+  streamingDraft: boolean
+  /** 非流式定稿来源；streaming 表示流式结果直接定稿。 */
+  finalProvider: 'streaming' | 'local' | 'openai'
+  /** OpenAI 兼容非流式定稿配置（与朗读完全分开）。 */
+  finalBaseUrl: string
+  finalModel: string
+  finalApiKey: string
+  finalFallbackLocal: boolean
+  /** 朗读正文高亮与纯朗读先读当前回复。 */
+  highlightEnabled: boolean
+  readCurrentReply: boolean
   /** 唤醒词（空 = 关；如「你好小D」）。 */
   wakeWord: string
   /** 工具调用提示音（默认关）。 */
@@ -768,7 +833,7 @@ export const Config: z<Config> = z.object({
   rate: z.number().min(0.5).max(2).default(1.1),
   interruptLevel: z.union([z.const(0), z.const(1), z.const(2)]).default(0),
   silenceMs: z.number().min(500).max(30000).default(1500),
-  idleTimeoutMinutes: z.number().min(1).max(120).default(5),
+  idleTimeoutMinutes: z.number().min(-1).max(120).default(5),
   // 设置面板字段（与 VoiceSettingsValue 一一对应；0.1.7+ 由插件自身 Config 派生读取）。
   // 注意：刻意不标 .volatile() —— schemastery 3.18.4 的 volatile 会破坏 schema 函数
   // 调用形态（sv({}) → {field:{}}），而 0.1.5-rc.3 起的设置分层会调用插件 Config 做
@@ -778,6 +843,7 @@ export const Config: z<Config> = z.object({
   autoSend: z.boolean().default(true),
   autoResume: z.boolean().default(false),
   mode: z.union([z.const('toggle'), z.const('hold'), z.const('once')]).default('toggle'),
+  voiceMode: z.union([z.const('both'), z.const('input'), z.const('read')]).default('both'),
   readAloud: z.union([z.const('voice'), z.const('always'), z.const('off')]).default('voice'),
   showCaptions: z.boolean().default(true),
   showStatusBar: z.boolean().default(true),
@@ -791,6 +857,14 @@ export const Config: z<Config> = z.object({
   spokenFormat: z.boolean().default(true),
   streamingAsrModel: z.union([z.const('zh'), z.const('en')]).default('zh'),
   senseVoice: z.boolean().default(true),
+  streamingDraft: z.boolean().default(true),
+  finalProvider: z.union([z.const('streaming'), z.const('local'), z.const('openai')]).default('local'),
+  finalBaseUrl: z.string().default(''),
+  finalModel: z.string().default('sensevoice'),
+  finalApiKey: z.string().role('secret').default(''),
+  finalFallbackLocal: z.boolean().default(true),
+  highlightEnabled: z.boolean().default(true),
+  readCurrentReply: z.boolean().default(false),
   wakeWord: z.string().default(''),
   toolBeep: z.boolean().default(false),
   senseITN: z.boolean().default(true),
@@ -825,17 +899,23 @@ function displayOf(v: VoiceSettingsValue): Pick<VoiceSettingsValue, 'readAloud' 
 function voiceSettingsFromConfig(config: Config): VoiceSettingsValue {
   const {
     ttsEngine, kokoroModel, voice, rate, interruptLevel, silenceMs,
-    idleTimeoutMinutes, modelHost, autoSend, autoResume, mode, readAloud, showCaptions, showStatusBar, bargeInMode,
-    echoGateDb, shortcut, composerShortcut, spokenFormat, streamingAsrModel, senseVoice, wakeWord, toolBeep,
+    idleTimeoutMinutes, modelHost, autoSend, autoResume, mode, voiceMode, readAloud, showCaptions, showStatusBar, bargeInMode,
+    echoGateDb, shortcut, composerShortcut, spokenFormat, streamingAsrModel, senseVoice,
+    streamingDraft, finalProvider, finalBaseUrl, finalModel, finalApiKey, finalFallbackLocal,
+    highlightEnabled, readCurrentReply, wakeWord, toolBeep,
     senseITN, captionFontSize, captionMaxWidth, backchannelYield, yieldMs, bargeInSalvage, llmCorrect,
     llmCorrectProvider, llmCorrectModel, llmCorrectReasoningEffort, noiseSuppression,
     llmCorrectTimeoutSec, llmCorrectProgrammingDomain, llmCorrectProgrammingHotwords,
     asrReplacements,
   } = config
+  // 旧 senseVoice=false（快速模式）迁移：没有新 finalProvider 配置时沿用旧语义。
+  const effectiveFinalProvider = finalProvider === 'local' && senseVoice === false ? 'streaming' : finalProvider
   return {
     ttsEngine, kokoroModel, voice, rate, interruptLevel, silenceMs,
-    idleTimeoutMinutes, modelHost, autoSend, autoResume, mode, readAloud, showCaptions, showStatusBar, bargeInMode,
-    echoGateDb, shortcut, composerShortcut, spokenFormat, streamingAsrModel, senseVoice, wakeWord, toolBeep,
+    idleTimeoutMinutes, modelHost, autoSend, autoResume, mode, voiceMode, readAloud, showCaptions, showStatusBar, bargeInMode,
+    echoGateDb, shortcut, composerShortcut, spokenFormat, streamingAsrModel, senseVoice,
+    streamingDraft, finalProvider: effectiveFinalProvider, finalBaseUrl, finalModel, finalApiKey, finalFallbackLocal,
+    highlightEnabled, readCurrentReply, wakeWord, toolBeep,
     senseITN, captionFontSize, captionMaxWidth, backchannelYield, yieldMs, bargeInSalvage, llmCorrect,
     llmCorrectProvider, llmCorrectModel, llmCorrectReasoningEffort, noiseSuppression,
     llmCorrectTimeoutSec, llmCorrectProgrammingDomain, llmCorrectProgrammingHotwords,
@@ -1207,8 +1287,15 @@ export function apply(ctx: Context, config: Config): void {
     modelHost: () => vset.modelHost,
     // Issue #88：流式识别模型（getter 实时读取；新段只在旧段/在途定稿结束后切换，见 asr-host.ts）。
     streamingAsrModel: () => vset.streamingAsrModel,
-    // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
-    senseVoice: () => vset.senseVoice,
+    // P4：SenseVoice 定稿模型是否参与（本地定稿，或 OpenAI 定稿的回退）。
+    // 旧 senseVoice 字段保留在配置里兼容旧客户端，但新界面以 finalProvider 为准。
+    senseVoice: () => vset.finalProvider === 'local' || (vset.finalProvider === 'openai' && vset.finalFallbackLocal),
+    streamingDraft: () => vset.streamingDraft !== false,
+    finalProvider: () => vset.finalProvider,
+    finalBaseUrl: () => vset.finalBaseUrl,
+    finalModel: () => vset.finalModel,
+    finalApiKey: () => vset.finalApiKey,
+    finalFallbackLocal: () => vset.finalFallbackLocal !== false,
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -1675,6 +1762,179 @@ export function apply(ctx: Context, config: Config): void {
     }),
   )
 
+  // 设置卡片用：让宿主拿已保存的 key 去询问 OpenAI 兼容服务的 /models。
+  // 浏览器拿不到 key；GET 只读、只返回模型 id 列表。
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}/provider-models`,
+      handler: (req, res: ServerResponse) => {
+        if (denyNonLoopback(req, res)) return
+        if (req.method !== 'GET') {
+          res.setHeader('allow', 'GET')
+          respondJson(res, 405, { code: 'method_not_allowed', error: 'GET required' })
+          return
+        }
+        if (!limiter.hit(`provider-models:${clientKey(req)}`, 30, 60000)) {
+          respondJson(res, 429, { code: 'rate_limited', error: 'rate limited' })
+          return
+        }
+        const target = new URL(req.url ?? '/', 'http://localhost').searchParams.get('target')
+        let baseUrl = ''
+        let apiKey = ''
+        if (target === 'final') {
+          baseUrl = String(vset.finalBaseUrl ?? '').trim()
+          apiKey = String(vset.finalApiKey ?? '').trim()
+        } else if (target === 'tts') {
+          const o = config.openaiTts
+          const resolved = resolveOnlineTts(
+            {
+              presetId: vset.openaiPreset ?? '',
+              baseUrl: vset.openaiBaseUrl ?? '',
+              model: vset.openaiModel ?? '',
+              apiKey: vset.openaiApiKey ?? '',
+              apiKeys: (vset.openaiApiKeys ?? {}) as Record<string, string>,
+              voice: '',
+            },
+            { baseUrl: o.baseUrl, model: o.model, voice: o.voice, apiKey: o.apiKey, apiKeys: o.apiKeys },
+          )
+          baseUrl = resolved.baseUrl
+          apiKey = resolved.apiKey
+        } else {
+          respondJson(res, 400, { code: 'bad_request', error: 'target must be final or tts' })
+          return
+        }
+        const root = baseUrl.replace(/\/+$/, '')
+        if (!root) {
+          respondJson(res, 400, { code: 'not_configured', error: 'base URL is empty' })
+          return
+        }
+        void (async () => {
+          try {
+            const r = await fetch(`${root}/models`, {
+              headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+              signal: AbortSignal.timeout(10000),
+            })
+            if (!r.ok) {
+              respondJson(res, 502, { code: 'models_failed', error: `models endpoint returned ${r.status}` })
+              return
+            }
+            const data = (await r.json()) as { data?: Array<{ id?: unknown }> }
+            const models = Array.isArray(data?.data)
+              ? data.data.map((m) => (typeof m?.id === 'string' ? m.id : '')).filter(Boolean)
+              : []
+            respondJson(res, 200, { models })
+          } catch {
+            respondJson(res, 502, { code: 'models_failed', error: 'could not fetch model list' })
+          }
+        })()
+      },
+    }),
+  )
+
+  // 设置卡片用：DSH 宿主当前注册的 LLM provider 与各自模型列表（纠错模型二级选择）。
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}/llm-models`,
+      handler: (req, res: ServerResponse) => {
+        if (denyNonLoopback(req, res)) return
+        if (req.method !== 'GET') {
+          res.setHeader('allow', 'GET')
+          respondJson(res, 405, { code: 'method_not_allowed', error: 'GET required' })
+          return
+        }
+        if (!limiter.hit(`llm-models:${clientKey(req)}`, 30, 60000)) {
+          respondJson(res, 429, { code: 'rate_limited', error: 'rate limited' })
+          return
+        }
+        const llm = ctx.get('llm') as
+          | {
+              listProviders?: () => Array<{ id: string; name?: string }>
+              listModels?: (provider: string) => Promise<Array<{ id: string; name?: string }>>
+            }
+          | undefined
+        void (async () => {
+          const providers = typeof llm?.listProviders === 'function' ? llm.listProviders() : []
+          const out = []
+          for (const p of providers) {
+            let models: Array<{ id: string; name?: string }> = []
+            try {
+              models = typeof llm?.listModels === 'function' ? await llm.listModels(p.id) : []
+            } catch {
+              // 单个 provider 拉模型失败不影响其他 provider；UI 仍能显示它。
+            }
+            out.push({
+              id: p.id,
+              name: p.name ?? p.id,
+              models: models.map((m) => ({ id: m.id, name: m.name ?? m.id })),
+            })
+          }
+          respondJson(res, 200, { providers: out })
+        })()
+      },
+    }),
+  )
+
+  // 纯朗读模式：客户端把当前最后一条助手回复的纯文本发来，宿主按句入 TTS 队列。
+  // 只接受当前活跃语音会话；不落盘、不广播原文，SSE 仍只送合成音频帧。
+  ctx.effect(() =>
+    ctx.webServer.register({
+      kind: 'exact',
+      path: `${base}/speak`,
+      handler: (req: IncomingMessage, res: ServerResponse) => {
+        if (denyNonLoopback(req, res)) return
+        if (req.method !== 'POST') {
+          res.setHeader('allow', 'POST')
+          respondJson(res, 405, { code: 'method_not_allowed', error: 'POST required' })
+          return
+        }
+        if (denyCrossOrigin(req, res)) return
+        if (!config.enabled) {
+          respondJson(res, 403, { code: 'voice_disabled', error: 'voice mode disabled' })
+          return
+        }
+        collectBody(req, res, MAX_JSON_BODY, (body) => {
+          let sessionId = ''
+          let text = ''
+          try {
+            const parsed = JSON.parse(body || '{}') as { sessionId?: unknown; text?: unknown }
+            sessionId = typeof parsed.sessionId === 'string' ? parsed.sessionId.trim() : ''
+            text = typeof parsed.text === 'string' ? parsed.text : ''
+          } catch {
+            // malformed body → 400 below
+          }
+          const trimmed = text.trim()
+          if (!sessionId || !trimmed) {
+            respondJson(res, 400, { code: 'bad_request', error: 'sessionId and text required' })
+            return
+          }
+          if (trimmed.length > 12000) {
+            respondJson(res, 413, { code: 'payload_too_large', error: 'text too long' })
+            return
+          }
+          if (activeVoiceSession !== sessionId) {
+            respondJson(res, 403, { code: 'forbidden', error: 'session is not the active voice session' })
+            return
+          }
+          // 显式“读当前回复”是新的朗读动作，解除上一轮“停止朗读”的静音闸门。
+          readMuted.delete(sessionId)
+          if (!limiter.hit(`speak:${clientKey(req)}`, 30, 60000)) {
+            respondJson(res, 429, { code: 'rate_limited', error: 'rate limited' })
+            return
+          }
+          const segmenter = new SentenceSegmenter()
+          const sentences = [...segmenter.feed(trimmed), ...segmenter.flush()]
+            .map((s) => s.trim())
+            .filter(Boolean)
+          const turn = turnOfSession.get(sessionId)?.turn
+          for (const sentence of sentences) queue.enqueue(sessionId, sentence, turn)
+          respondJson(res, 200, { ok: true, sentences: sentences.length, turn })
+        })
+      },
+    }),
+  )
+
   ctx.effect(() =>
     ctx.webServer.register({
       kind: 'exact',
@@ -1699,6 +1959,7 @@ export function apply(ctx: Context, config: Config): void {
             autoSend: vset.autoSend,
             autoResume: vset.autoResume,
             mode: vset.mode,
+            voiceMode: vset.voiceMode,
             readAloud: vset.readAloud,
             // 2026-11-20 UX：进模式前即可判断「云朗读缺 Key」，客户端据此常驻提示。
             ttsNeedsKey: keyState.keyRequired,
@@ -1709,7 +1970,8 @@ export function apply(ctx: Context, config: Config): void {
             echoGateDb: vset.echoGateDb,
             shortcut: vset.shortcut,
             composerShortcut: vset.composerShortcut,
-            wakeWord: vset.wakeWord,
+            // 非流式定稿不出草稿、不支持唤醒词；客户端模式下必须拿到空值，避免先进入 wake 待机。
+            wakeWord: vset.streamingDraft === false ? '' : vset.wakeWord,
             toolBeep: vset.toolBeep,
             captionFontSize: vset.captionFontSize,
             captionMaxWidth: vset.captionMaxWidth,
@@ -1720,6 +1982,9 @@ export function apply(ctx: Context, config: Config): void {
             noiseSuppression: vset.noiseSuppression,
             yieldMs: vset.yieldMs,
             senseITN: vset.senseITN,
+            streamingDraft: vset.streamingDraft,
+            highlightEnabled: vset.highlightEnabled,
+            readCurrentReply: vset.readCurrentReply,
             cacheDir: config.cacheDir,
             ttsEngine: currentEngine(),
             openaiPreset: vset.openaiPreset,
@@ -2443,7 +2708,7 @@ export function apply(ctx: Context, config: Config): void {
           try {
             const next = await persistSettings(rest as Partial<VoiceSettingsValue>, clearAllMap)
             // Q2：回显同样抹掉 key 表（GET 同口径；值恒 {}）。
-            const out = { ...next, openaiApiKey: '', mimoApiKey: '', openaiApiKeys: {} as Record<string, string> }
+            const out = { ...next, openaiApiKey: '', mimoApiKey: '', openaiApiKeys: {} as Record<string, string>, finalApiKey: '' }
             respondJson(res, 200, { ok: true, managedBy: 'plugin', value: out })
           } catch (e) {
             // schema 校验失败 = 客户端输入问题（400）；其余（落盘等）= 500。不回显内部路径。

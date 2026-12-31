@@ -177,7 +177,7 @@ await t('Config 数值字段与 settings schema 同界', () => {
   const expect = [
     ['rate', 0.5, 2],
     ['silenceMs', 500, 30000],
-    ['idleTimeoutMinutes', 1, 120],
+    ['idleTimeoutMinutes', -1, 120],
     ['echoGateDb', 3, 12],
     ['yieldMs', 500, 3000],
   ]

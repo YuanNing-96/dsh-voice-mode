@@ -372,12 +372,22 @@ for (const fallback of [false, true]) {
     if (!fallback) globalThis.window.AudioContext = FakeAudioContext
     try {
       await c.bus.enter('s1')
-      await r.mount(() => c.VoiceOverlay({bus: c.bus}))
+      await r.mount(() => c.VoiceStatusBar({bus: c.bus, sessionId: 's1'}))
       for (const [id, text] of ['A', 'B', 'C'].entries()) await speak(c, 's1', id, text)
       await r.flush()
       assert.equal(c.bus.ui.playingCaption, 'A')
       const lateEnd = (fallback ? c.audios[0] : srcs[0]).onended
-      const skip = r.tree.props.children.at(-1).props.children.find(el => el?.props?.['aria-label'])
+      const findSkip = (node) => {
+        if (!node || typeof node !== 'object') return undefined
+        if (node.type === 'button' && node.props?.['data-dshvm'] === 'skip') return node
+        const children = node.props?.children
+        for (const child of Array.isArray(children) ? children : [children]) {
+          const found = findSkip(child)
+          if (found) return found
+        }
+        return undefined
+      }
+      const skip = findSkip(r.tree)
       skip.props.onClick()
       await r.flush()
       assert.equal(c.bus.ui.playingCaption, 'B')

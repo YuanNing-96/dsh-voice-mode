@@ -96,13 +96,14 @@ If the editor refuses insertion, the attachment changes during recognition, or a
 | `bargeInMode` | `detect` | Barge-in mode: `detect` probes native browser echo cancellation (falls back to hold-to-interrupt during playback when inactive) / `auto` speak-to-interrupt (headphones) / `manual` hold mic or `Ctrl` to interrupt (loudspeakers) |
 | `echoGateDb` | `6` | Fallback echo-gate threshold (`3`–`12` dB) used only when native AEC is unavailable |
 | `silenceMs` | `1500` | Silence duration in milliseconds (`500`–`30000`) that ends a spoken sentence |
-| `idleTimeoutMinutes` | `5` | Minutes of inactivity before auto-exiting voice mode (`1`–`120`; playback and running turns renew activity, capped at 2 hours) |
+| `idleTimeoutMinutes` | `5` | Minutes of inactivity before auto-exiting voice mode (`-1`–`120`; `-1` = never auto-exit; playback and running turns renew activity, capped at 2 hours) |
 | `modelHost` | empty (official) | Model download mirror override (e.g. `https://hf-mirror.com` for mainland China); applies on the next download attempt |
 | `autoSend` | `true` | Send after a pause or on push-to-talk release. Turn off to keep drafts. In continuous mode you can still explicitly send by holding and releasing `Ctrl` while speaking. Applies immediately. |
 | `autoResume` | `false` | Automatically re-enter voice mode when switching back to your last active voice session (off by default) |
 | `mode` | `toggle` | Interaction mode: `toggle` continuous listening / `hold` push-to-talk / `once` single turn then auto-exit; **applies live** |
+| `voiceMode` | `both` | Voice conversation mode: `both` input + read aloud / `input` voice input only / `read` read aloud only; **applies live** |
 | `readAloud` | `voice` | Read-aloud scope: `voice` only in voice mode / `always` all replies in the visible session (including typed prompts) / `off` never; **applies live** |
-| `showStatusBar` | `true` | Show the voice status bar above the composer; when off, indicators fold onto the mic button; **applies live** |
+| `showStatusBar` | `true` | Show the voice status pill beside the composer; click for details and quick actions; when off, indicators fold onto the mic button; **applies live** |
 | `showCaptions` | `true` | Show the floating live caption overlay during playback; **applies live** |
 | `shortcut` | `Ctrl+Shift+V` | App-wide shortcut to enter/exit voice mode (modifier + letter/digit/Enter/Space/Tab; supports live recording in Settings, empty = disabled); **applies live** |
 | `composerShortcut` | `Alt+Enter` | Shortcut to toggle voice mode while focused in the composer (`Option+Return` on macOS, no newline inserted, empty = disabled); **applies live** |
@@ -111,6 +112,14 @@ If the editor refuses insertion, the attachment changes during recognition, or a
 | `spokenFormat` | `true` | Inject a spoken-style prompt ("short natural sentences, no Markdown formatting") into active voice-mode replies only; **applies live** |
 | `senseVoice` | `true` | Re-transcribe finalized segments with SenseVoice for punctuation and ITN (disabling saves ~228 MB of model downloads and uses streaming zipformer only) |
 | `senseITN` | `true` | SenseVoice inverse text normalization (normalizes spoken numbers, dates, and currencies) |
+| `streamingDraft` | `true` | Show the streaming draft; `false` shows no text while speaking (non-streaming final) |
+| `finalProvider` | `local` | Non-streaming final source: `streaming` = streaming result is final / `local` = SenseVoice / `openai` = OpenAI-compatible endpoint |
+| `finalBaseUrl` | empty | OpenAI-compatible non-streaming transcription endpoint (separate from TTS) |
+| `finalModel` | `sensevoice` | OpenAI-compatible non-streaming model name; can be picked from the endpoint model list |
+| `finalApiKey` | empty | Non-streaming transcription key (host-only; the API never returns it) |
+| `finalFallbackLocal` | `true` | Fall back to local SenseVoice when OpenAI non-streaming transcription fails |
+| `highlightEnabled` | `true` | Highlight the sentence being read inside the assistant reply (no DOM rewrite; follows DSH light/dark themes) |
+| `readCurrentReply` | `false` | When entering read-only mode, read the latest completed assistant reply first |
 | `streamingAsrModel` | `zh` | Streaming recognition language for live captions, wake word, short-reply yielding, and the streaming fallback final: `zh` Chinese (default) / `en` English (~71 MB; downloads automatically on the first English recognition if missing; captions update about every 1.3 s). Does not change SenseVoice finalization (still auto-detects language); for mixed Chinese/English speech choose your main language; **applies on the next recognition after the English model is ready** |
 | `openaiPreset` | empty (manual) | Built-in online TTS preset: `siliconflow-cosyvoice2` / `siliconflow-fish` / `openrouter-openai` / `openai-official` / `groq-playai` / `selfhosted-kokoro` / `selfhosted-vllm` (or `custom`); **applies live** |
 | `openaiBaseUrl` | empty (preset/config) | Online TTS base URL override (priority: settings panel > preset > bundle config); **applies live** |
@@ -241,10 +250,13 @@ Rules starting or ending with ASCII letters/digits match whole words only (`sina
 | `POST /voice-mode/toggle` | Enter or exit voice mode (validates session existence and tab ownership) |
 | `POST /voice-mode/asr` | Accepts `16kHz` mono `Float32` PCM deltas and returns streaming transcripts, finals, or VAD speech flags |
 | `POST /voice-mode/cancel` | Invalidates the TTS queue and optionally cancels the running agent turn |
+| `POST /voice-mode/speak` | Read-aloud-only mode: enqueue the current assistant reply sentence by sentence (active voice session only) |
 | `POST /voice-mode/preview` | Isolated one-shot voice synthesis preview |
 | `POST /voice-mode/correct` | Pre-send LLM transcript correction (falls back to original text on failure/timeout) |
 | `GET /voice-mode/config` | Client bootstrap configuration snapshot |
 | `GET /voice-mode/voices` | Available voice catalog |
+| `GET /voice-mode/provider-models` | Query an OpenAI-compatible model list with the host-stored key (settings card) |
+| `GET /voice-mode/llm-models` | List DSH LLM providers and their models (correction model picker) |
 
 ---
 

@@ -85,11 +85,11 @@ export async function voiceClient(stubs = {}, busOpts = {}) {
       b.onResolve({filter:/.*/},a=>{const name=a.path.split('/').pop();if(stubs[name])return {path:name,namespace:'stub'}})
       b.onLoad({filter:/.*/,namespace:'stub'},a=>({contents:stubs[a.path],loader:'js'}))
       b.onLoad({filter:/\/client\.tsx$/},a=>({contents:readFileSync(a.path,'utf8')+'\nexport { createVoiceBus };',loader:'tsx'}))}}]})
-  const {createVoiceBus,MicButton,VoiceOverlay}=await import(pathToFileURL(outfile))
+  const {createVoiceBus,MicButton,VoiceOverlay,VoiceStatusBar}=await import(pathToFileURL(outfile))
   const bus=createVoiceBus(undefined, busOpts.ctx, busOpts)
   // bus.enter 创建 SSE；focus-only 场景不需要激活语音会话，订阅会建立连接。
   bus.subscribe(()=>{})
-  return {bus,MicButton,VoiceOverlay,requests,audios,sources,
+  return {bus,MicButton,VoiceOverlay,VoiceStatusBar,requests,audios,sources,
     key(type,e){for(const fn of windowEvents.get(type)??[])fn(e)},
     emit(type,data){sources.at(-1).emit(type,data)},
     finishAudio(){const a=audios[0];a.paused=true;a.onended?.()},

@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "f8dd7bb";
+globalThis.__DSHVM_BUILD_TAG__ = "unknown";
 
 // src/index.ts
 import z2 from "@deepseek-ai/schemastery";
@@ -1320,6 +1320,68 @@ if (parentPort) {
   startSenseWorker(workerData);
 }
 
+// src/asr-openai.ts
+var SAMPLE_RATE = 16e3;
+function encodePcm16Wav(samples, sampleRate = SAMPLE_RATE) {
+  const total = samples.reduce((n, chunk) => n + chunk.length, 0);
+  const pcm = Buffer.alloc(total * 2);
+  let off = 0;
+  for (const chunk of samples) {
+    for (let i = 0; i < chunk.length; i++) {
+      const s = Math.max(-1, Math.min(1, chunk[i]));
+      pcm.writeInt16LE(s < 0 ? s * 32768 : s * 32767, off);
+      off += 2;
+    }
+  }
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + pcm.length, 4);
+  header.write("WAVE", 8);
+  header.write("fmt ", 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(pcm.length, 40);
+  return Buffer.concat([header, pcm]);
+}
+var trim = (v) => typeof v === "string" ? v.trim() : "";
+async function transcribeOpenAi(samples, options) {
+  const base = trim(options.baseUrl).replace(/\/+$/, "");
+  const model = trim(options.model);
+  if (!base || !model || samples.length === 0) return null;
+  try {
+    const wav = encodePcm16Wav(samples);
+    if (wav.length <= 44) return null;
+    const form = new FormData();
+    form.append("file", new Blob([new Uint8Array(wav)], { type: "audio/wav" }), "audio.wav");
+    form.append("model", model);
+    form.append("response_format", "json");
+    const timeoutMs = Math.max(1e3, Math.min(12e4, Number(options.timeoutMs) || 3e4));
+    const res = await fetch(`${base}/audio/transcriptions`, {
+      method: "POST",
+      headers: options.apiKey ? { Authorization: `Bearer ${options.apiKey}` } : {},
+      body: form,
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) return null;
+    const text = (await res.text()).trim();
+    if (!text) return null;
+    try {
+      const parsed = JSON.parse(text);
+      return typeof parsed.text === "string" && parsed.text.trim() ? parsed.text.trim() : null;
+    } catch {
+      return text;
+    }
+  } catch {
+    return null;
+  }
+}
+
 // src/asr-host.ts
 import sherpa_onnx from "sherpa-onnx";
 
@@ -1699,6 +1761,12 @@ function rmsOf(samples) {
 }
 function createAsrRuntime(options) {
   const { cacheDir, modelHost, streamingAsrModel, broadcast, senseVoice, silenceMs, senseITN, allowCustomHost, bargeInMode } = options;
+  const streamingDraft = options.streamingDraft ?? (() => true);
+  const finalProvider = options.finalProvider ?? (() => senseVoice() ? "local" : "streaming");
+  const finalBaseUrl = options.finalBaseUrl ?? (() => "");
+  const finalModel = options.finalModel ?? (() => "");
+  const finalApiKey = options.finalApiKey ?? (() => "");
+  const finalFallbackLocal = options.finalFallbackLocal ?? (() => true);
   let lastProgress = null;
   const localBroadcast = (event, payload) => {
     if (event === "asr-progress") lastProgress = payload;
@@ -2126,7 +2194,7 @@ function createAsrRuntime(options) {
             }
           }
         }
-        if (!final) return { text, model: seg.model, endpoint, isSpeech };
+        if (!final) return { text: streamingDraft() ? text : "", model: seg.model, endpoint, isSpeech };
         if (seg.freed || recognizerDisposed) return { text: "", dropped: true };
         const inflightMap = finalizing.get(sessionId);
         const inflightP = inflightMap?.get(epoch);
@@ -2162,8 +2230,10 @@ function createAsrRuntime(options) {
         };
         finalizeP = (async () => {
           const all = seg.allSamples;
+          const provider = finalProvider();
+          const wantLocal = provider === "local" || provider === "openai" && finalFallbackLocal();
           let senseTimer = null;
-          const senseP = all.length > 0 ? Promise.race([
+          const senseP = wantLocal && all.length > 0 ? Promise.race([
             senseTranscribe(all),
             new Promise((resolve) => {
               senseTimer = setTimeout(() => {
@@ -2173,6 +2243,12 @@ function createAsrRuntime(options) {
             })
           ]).finally(() => {
             if (senseTimer) clearTimeout(senseTimer);
+          }) : Promise.resolve(null);
+          const openAiP = provider === "openai" && all.length > 0 ? transcribeOpenAi(all, {
+            baseUrl: finalBaseUrl(),
+            apiKey: finalApiKey(),
+            model: finalModel(),
+            timeoutMs: 3e4
           }) : Promise.resolve(null);
           let settled = seg.lastText;
           try {
@@ -2191,8 +2267,20 @@ function createAsrRuntime(options) {
           } finally {
             freeSegment(seg);
           }
-          const sense = await senseP;
-          return (sense && sense.trim() ? sense : settled) || "";
+          if (provider === "openai") {
+            const remote = await openAiP;
+            if (remote && remote.trim()) return remote.trim();
+            if (wantLocal) {
+              const local = await senseP;
+              if (local && local.trim()) return local;
+            }
+            return settled || "";
+          }
+          if (provider === "local") {
+            const local = await senseP;
+            return (local && local.trim() ? local : settled) || "";
+          }
+          return settled || "";
         })().then((text2) => {
           const finalText = { text: text2, model: seg.model };
           const dropped = () => {
@@ -3834,9 +3922,9 @@ var en = {
   voiceDefaultOption: "Default ({name})",
   voiceCurrentOption: "Current ({name})",
   segInput: "Voice input",
+  segConversation: "Voice conversation",
   segReadAloud: "Read aloud",
   segDisplay: "Display & interaction",
-  segAdvanced: "Advanced",
   segListLabel: "Settings sections",
   segTuning: "Tuning & troubleshooting",
   segReplacements: "Corrections",
@@ -3884,7 +3972,7 @@ var en = {
   unitMin: "min",
   unitDb: "dB",
   descSilence: "Silence pause before a sentence is committed (default 1500 ms; at least 250 ms of speech required, guards against noise triggers)",
-  descIdle: "Auto-exit voice mode after idle minutes (default 5; a 30-second countdown warning appears before exit)",
+  descIdle: "Auto-exit voice mode after idle minutes (default 5; a 30-second countdown warning appears before exit; set -1 to never auto-exit)",
   descModelHost: "ASR model download source (official source / mirror, or any custom URL)",
   descAutoSend: "Send after a pause or when you release push-to-talk. Turn off to keep a draft. In continuous mode, hold Ctrl while speaking to send immediately.",
   // 批 7N 重做 5/5：clarify that toggling takes effect on next session entry (not the current one).
@@ -3892,11 +3980,38 @@ var en = {
   descSpokenFormat: "Inject spoken-format prompt into voice replies (colloquial, short sentences, no Markdown; default on, live)",
   descSenseVoice: "Recognition mode: on = accurate mode (SenseVoice finalization with punctuation + ITN; long utterances may take seconds on CPU); off = fast mode (streaming result finalized directly, skips the 228 MB re-transcription model, slightly less accurate). If you turn this off and speak English, set Streaming recognition language to English first; otherwise English speech is finalized by the Chinese streaming model",
   descStreamingAsrModel: "Recognition language for live captions, wake word and short-reply yielding. Chinese (default) / English (~71 MB; downloads automatically on the first English recognition if missing; captions refresh about every 1.3 s). Streaming stage only: SenseVoice finalization still auto-detects language; with SenseVoice off, the final also uses this model. For mixed Chinese/English speech, choose your main language; applies on the next recognition after the English model is ready (switches after the current utterance finishes).",
+  descReadAloud: "Voice mode = read replies only in voice mode (default); Always = read every reply in the current session, typed ones included; Off = never read aloud",
+  descShowCaptions: "Show a floating caption of the current sentence while reading aloud",
+  descCaptionFontSize: "Caption font size (Small 12 / Standard 14 / Large 18 / X-Large 24 px; default Small matches current behavior)",
+  descCaptionMaxWidth: "Caption width (50vw / 70vw / 90vw; default 70vw; capped at 30vh height so multi-line 24px never overlaps the input box)",
+  descFinalProvider: "Model used for non-streaming finalization: local SenseVoice or an OpenAI-compatible endpoint.",
+  descFinalBaseUrl: "OpenAI-compatible transcription endpoint, e.g. https://example.com/v1.",
+  descFinalModel: "Non-streaming transcription model. Pick from the model list, or type it manually when listing fails.",
+  descFinalApiKey: "Stored only in the local settings file; never shown in the UI.",
+  descFinalFallbackLocal: "Use the local non-streaming model when the endpoint is unreachable, times out, or returns an empty result.",
+  descStreamingDraft: "Show the streaming draft; when off, only the final text is shown.",
+  descHighlight: "Highlight the sentence currently being read inside the assistant reply. Colors follow the DSH light/dark theme; no highlight when the browser does not support it.",
+  descReadCurrentReply: "When entering read-only mode, read the latest completed assistant reply.",
+  secInputModel: "Input model",
+  secStreamingModel: "Streaming model",
+  secNonStreamingModel: "Non-streaming model",
+  secVad: "VAD & segmentation",
+  inputModeLabel: "Recognition mode",
+  inputModeDesc: "Choose how text is produced.",
+  inputModeStreaming: "Streaming final",
+  inputModeNonstreaming: "Non-streaming final",
+  inputModeHybrid: "Streaming draft + non-streaming final",
+  inputModeHintStreaming: "Text appears while you speak and the streaming result is used as the final text.",
+  inputModeHintNonstreaming: "Text appears only after you finish; no streaming draft is shown.",
+  inputModeHintHybrid: "A draft appears while you speak, then the non-streaming model produces the final text.",
+  finalProviderLocal: "Local model",
+  finalProviderOpenai: "OpenAI-compatible endpoint",
+  finalModelRefresh: "Refresh list",
+  finalModelFetching: "Fetching\u2026",
+  finalModelManual: "Listing failed; enter a model name manually",
   recognizingSec: "Recognizing\u2026 {sec}s",
   descToolBeep: "Tool-call beep (default off): beep when the agent is thinking/calling tools; keep off if it annoys you",
   descSenseITN: "SenseVoice number/date/format normalization (default on; turn off to keep raw spoken form)",
-  descCaptionFontSize: "Caption font size (Small 12 / Standard 14 / Large 18 / X-Large 24 px; default Small matches current behavior)",
-  descCaptionMaxWidth: "Caption width (50vw / 70vw / 90vw; default 70vw; capped at 30vh height so multi-line 24px never overlaps the input box)",
   captionSizeS: "S",
   captionSizeM: "M",
   captionSizeL: "L",
@@ -3943,20 +4058,16 @@ var en = {
   descNoiseSuppression: "Request browser noise suppression (getUserMedia noiseSuppression) when entering voice mode (on by default; real-device data shows an order-of-magnitude lower noise floor). It changes the capture chain linear echo path; turn it off if you use speakers or custom AEC and see self-interrupts/echo. Applies on the next voice-mode entry",
   descYieldMs: "How long (ms) to drop frames after a yield trigger (500-3000, default 1500; within the window the existing hardBreak takes over if the user really wants to speak; auto-resume after the window expires). Hold-to-talk mode only, during playback",
   descMode: "Interaction mode (toggle: continuous listen + auto-send / hold: press to talk / once: one utterance, then exit after the reply is read aloud)",
+  descVoiceMode: "What happens after entering voice conversation: input + read aloud, input only, or read aloud only.",
   modeToggle: "Continuous listening",
   modeHold: "Hold to talk",
   modeOnce: "One-shot",
   stopReading: "Stop reading",
-  readAloudLabel: "Read replies",
-  readAloudVoice: "Voice mode",
-  readAloudAlways: "Always",
-  readAloudOff: "Off",
-  descReadAloud: "Voice mode = read replies only in voice mode (default); Always = read every reply in the current session, typed ones included; Off = never read aloud",
-  showCaptionsLabel: "Caption overlay",
-  descShowCaptions: "Show a floating caption of the current sentence while reading aloud",
-  showStatusBarLabel: "Status bar",
-  descShowStatusBar: "Show the voice status bar above the composer (waveform, transcript, timer, notices, exit); when off, state shows only on the mic button",
-  descWakeWord: 'Wake word (default off; e.g. "Hey D"): recognition starts only after you say it, to avoid accidental triggers. You may say it together with your command ("Hey D, check the weather" \u2014 the wake word is stripped and never sent); it must be repeated after each utterance split or barge-in; inactive in hold-to-talk mode (in manual barge-in or when detect falls back to manual, the wake word still works when idle while playback requires holding mic/Ctrl to interrupt). Fault-tolerant matching (homophones / leading fillers); 3-4 characters recommended; not a dedicated KWS engine \u2014 noisy environments may delay or falsely trigger',
+  showStatusBarLabel: "Status pill",
+  statusPillHint: "Show status details",
+  statusPillDetail: "Status details",
+  descShowStatusBar: "Show the voice status pill beside the composer; click for details and quick actions. When off, state shows only on the mic button",
+  descWakeWord: 'Wake word (default off; e.g. "Hey D"): recognition starts only after you say it, to avoid accidental triggers. You may say it together with your command ("Hey D, check the weather" \u2014 the wake word is stripped and never sent); it must be repeated after each utterance split or barge-in; inactive in hold-to-talk mode (in manual barge-in or when detect falls back to manual, the wake word still works when idle while playback requires holding mic/Ctrl to interrupt). Fault-tolerant matching (homophones / leading fillers); 3-4 characters recommended; not a dedicated KWS engine \u2014 noisy environments may delay or falsely trigger. Not supported in the non-streaming final mode',
   wakePlaceholder: "e.g. Hey D",
   settingsCardDesc: "Local recognition, sentence-by-sentence read-aloud, and barge-in; four settings sections, saved automatically.",
   settingsEffectiveNote: "When settings apply, in four tiers: \u2460 immediately \u2014 engine / voice / rate / Kokoro model precision (immediate when cached, else next download) / spoken format (applies to later replies) / read replies / status bar / caption overlay / interaction mode / auto-send / shortcuts / model mirror (next download attempt) / dedicated correction model (provider / model / reasoning effort); \u2461 next recognition \u2014 streaming recognition language / finalization re-transcription (SenseVoice) / ITN; \u2462 next utterance \u2014 silence threshold (endpoint; the send wait stays a fixed 1.2s); \u2463 next time you enter voice mode \u2014 interrupt sensitivity / barge-in mode / echo gate / auto-resume / wake word / tool beep / caption font / caption width / backchannel yielding / yield window / barge-in salvage / LLM correction / capture noise suppression / idle timeout. Items that take effect next time you enter voice mode are listed at the top of this card with their current effective values.",
@@ -4007,13 +4118,10 @@ var en = {
   secRead: "Reading & voice",
   secInterrupt: "Interrupt & silence",
   secInteraction: "Interaction",
-  secRecognition: "Recognition & speech",
   secModel: "Model & mirror",
   telTotal: "total",
   // 字段标题（Row 标题）：settings-form 经 tr(`${name}Label`) 取值，zh/en 均为正式文案。
   senseITNLabel: "Inverse text normalization",
-  captionFontSizeLabel: "Caption size",
-  captionMaxWidthLabel: "Caption width",
   backchannelYieldLabel: "Short-reply yielding",
   // Issue #15 batch 1 / ADR-0012: barge-in speech salvage (row title key).
   bargeInSalvageLabel: "Barge-in speech salvage",
@@ -4031,6 +4139,8 @@ var en = {
   noiseSuppressionLabel: "Capture noise suppression",
   llmCorrectProviderPlaceholder: "e.g. provider-name (empty = default)",
   llmCorrectModelPlaceholder: "e.g. model-id (empty = default)",
+  llmCorrectFollowDefault: "Follow the DSH default model",
+  llmCorrectUseDefault: "Using the main conversation default model",
   llmCorrectReasoningEffortPlaceholder: "e.g. low / high / max (empty = default)",
   // Yield window (row title key).
   yieldMsLabel: "Yield window",
@@ -4052,12 +4162,27 @@ var en = {
   bargeInModeLabel: "Interrupt mode",
   echoGateDbLabel: "Echo gate",
   modeLabel: "Interaction mode",
+  voiceModeLabel: "Voice conversation mode",
+  voiceModeBoth: "Input + read aloud",
+  voiceModeInput: "Voice input only",
+  voiceModeRead: "Read aloud only",
+  voiceModeBothDesc: "Listen while you speak and read replies",
+  voiceModeInputDesc: "Microphone only, no reading",
+  voiceModeReadDesc: "No microphone, read replies only",
   shortcutLabel: "Enter / exit voice mode (app-wide)",
   wakeWordLabel: "Wake word",
+  finalProviderLabel: "Non-streaming model source",
+  finalBaseUrlLabel: "Endpoint",
+  finalModelLabel: "Model",
+  finalApiKeyLabel: "API key",
+  finalFallbackLocalLabel: "Fall back to local model on failure",
+  highlightEnabledLabel: "Highlight the sentence being read",
+  readCurrentReplyLabel: "Read the latest reply when entering read-only mode",
+  captionFontSizeLabel: "Caption size",
+  captionMaxWidthLabel: "Caption width",
   toolBeepLabel: "Tool-call beep",
   autoSendLabel: "Auto-send",
   autoResumeLabel: "Auto-resume",
-  senseVoiceLabel: "Re-transcribe on finalize",
   streamingAsrModelLabel: "Streaming recognition language",
   streamingAsrZh: "Chinese",
   streamingAsrEn: "English",
@@ -4092,6 +4217,8 @@ var en = {
   errUnknownSession: "Voice session expired \u2014 re-enter voice mode",
   errForbidden: "Request denied (local access only, or origin mismatch)",
   errBadRequest: "Invalid request",
+  errNotConfigured: "Endpoint URL is not configured",
+  errModelsFailed: "Could not fetch the model list",
   errMethodNotAllowed: "Request method not allowed",
   errEngineNotActive: "That read-aloud engine is not active",
   errModelDownload: "Model download failed \u2014 check your network",
@@ -4256,31 +4383,31 @@ function sniffAudioMime2(buf, fallback) {
 
 // src/online-tts.ts
 var CUSTOM_PRESET_ID = "custom";
-var trim = (v) => typeof v === "string" ? v.trim() : "";
+var trim2 = (v) => typeof v === "string" ? v.trim() : "";
 function lookupPreset(presetId) {
-  const id = trim(presetId);
+  const id = trim2(presetId);
   if (!id || id === CUSTOM_PRESET_ID) return null;
   return Object.hasOwn(OPENAI_PRESETS, id) ? OPENAI_PRESETS[id] : null;
 }
 function resolveOnlineTts(overrides, config) {
   const preset = lookupPreset(overrides.presetId);
-  const settingBase = trim(overrides.baseUrl);
-  const presetBase = trim(preset?.baseUrl);
-  const configBase = trim(config.baseUrl);
+  const settingBase = trim2(overrides.baseUrl);
+  const presetBase = trim2(preset?.baseUrl);
+  const configBase = trim2(config.baseUrl);
   const baseUrl = settingBase || presetBase || configBase;
-  const settingModel = trim(overrides.model);
-  const presetModel = trim(preset?.model);
-  const configModel = trim(config.model);
+  const settingModel = trim2(overrides.model);
+  const presetModel = trim2(preset?.model);
+  const configModel = trim2(config.model);
   const model = settingModel || presetModel || configModel;
-  const settingVoice = trim(overrides.voice);
-  const presetVoice = trim(preset?.voice);
-  const configVoice = trim(config.voice);
+  const settingVoice = trim2(overrides.voice);
+  const presetVoice = trim2(preset?.voice);
+  const configVoice = trim2(config.voice);
   const voice = settingVoice || presetVoice || configVoice;
-  const settingKey = trim(overrides.apiKey);
-  const presetId = trim(overrides.presetId);
-  const settingsPresetKey = preset !== null && presetId && Object.hasOwn(overrides.apiKeys ?? {}, presetId) && typeof overrides.apiKeys?.[presetId] === "string" ? trim(overrides.apiKeys?.[presetId]) : "";
-  const presetKey = presetId && presetId !== "__proto__" && presetId !== "constructor" && presetId !== "prototype" && config.apiKeys && Object.hasOwn(config.apiKeys, presetId) && typeof config.apiKeys[presetId] === "string" ? trim(config.apiKeys[presetId]) : "";
-  const configKey = trim(config.apiKey);
+  const settingKey = trim2(overrides.apiKey);
+  const presetId = trim2(overrides.presetId);
+  const settingsPresetKey = preset !== null && presetId && Object.hasOwn(overrides.apiKeys ?? {}, presetId) && typeof overrides.apiKeys?.[presetId] === "string" ? trim2(overrides.apiKeys?.[presetId]) : "";
+  const presetKey = presetId && presetId !== "__proto__" && presetId !== "constructor" && presetId !== "prototype" && config.apiKeys && Object.hasOwn(config.apiKeys, presetId) && typeof config.apiKeys[presetId] === "string" ? trim2(config.apiKeys[presetId]) : "";
+  const configKey = trim2(config.apiKey);
   const apiKey = settingsPresetKey || settingKey || presetKey || configKey;
   return {
     presetId,
@@ -4613,15 +4740,16 @@ function engineRebuildReason(prev, next, engineKind, activeKokoroModel) {
 }
 
 // src/settings-view.ts
-var SECRET_SETTING_KEYS = ["openaiApiKey", "mimoApiKey", "openaiApiKeys"];
+var SECRET_SETTING_KEYS = ["openaiApiKey", "mimoApiKey", "openaiApiKeys", "finalApiKey"];
 function publicSettingsView(vset, presence, fromConfig) {
   return {
-    value: { ...vset, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {} },
-    keys: { openaiApiKey: Boolean(presence.openaiApiKey), mimoApiKey: Boolean(presence.mimoApiKey), openaiApiKeys: boolMap(presence.openaiApiKeys) },
+    value: { ...vset, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {}, finalApiKey: "" },
+    keys: { openaiApiKey: Boolean(presence.openaiApiKey), mimoApiKey: Boolean(presence.mimoApiKey), openaiApiKeys: boolMap(presence.openaiApiKeys), finalApiKey: Boolean(presence.finalApiKey) },
     keysFromConfig: {
       openaiApiKey: Boolean(fromConfig?.openaiApiKey),
       mimoApiKey: Boolean(fromConfig?.mimoApiKey),
-      openaiApiKeys: boolMap(fromConfig?.openaiApiKeys)
+      openaiApiKeys: boolMap(fromConfig?.openaiApiKeys),
+      finalApiKey: Boolean(fromConfig?.finalApiKey)
     }
   };
 }
@@ -4697,9 +4825,10 @@ function buildSettingsGetView(vset, config) {
     {
       openaiApiKey: hasSecret(vset.openaiApiKey, config.openaiTts?.apiKey),
       mimoApiKey: hasSecret(vset.mimoApiKey, config.mimoTts?.apiKey),
-      openaiApiKeys: presetKeys.presence
+      openaiApiKeys: presetKeys.presence,
+      finalApiKey: hasSecret(vset.finalApiKey)
     },
-    { openaiApiKey: cfgKey, mimoApiKey: cfgMimo, openaiApiKeys: presetKeys.fromConfig }
+    { openaiApiKey: cfgKey, mimoApiKey: cfgMimo, openaiApiKeys: presetKeys.fromConfig, finalApiKey: false }
   );
 }
 
@@ -5129,6 +5258,7 @@ var VOICE_SETTINGS_DEFAULTS = {
   autoSend: true,
   autoResume: false,
   mode: "toggle",
+  voiceMode: "both",
   readAloud: "voice",
   showCaptions: true,
   showStatusBar: true,
@@ -5141,6 +5271,14 @@ var VOICE_SETTINGS_DEFAULTS = {
   spokenFormat: true,
   streamingAsrModel: "zh",
   senseVoice: true,
+  streamingDraft: true,
+  finalProvider: "local",
+  finalBaseUrl: "",
+  finalModel: "sensevoice",
+  finalApiKey: "",
+  finalFallbackLocal: true,
+  highlightEnabled: true,
+  readCurrentReply: false,
   wakeWord: "",
   toolBeep: false,
   senseITN: true,
@@ -5187,6 +5325,7 @@ var DESC = {
   autoSend: en.descAutoSend,
   autoResume: en.descAutoResume,
   mode: en.descMode,
+  voiceMode: en.descVoiceMode,
   readAloud: en.descReadAloud,
   showCaptions: en.descShowCaptions,
   showStatusBar: en.descShowStatusBar,
@@ -5197,6 +5336,14 @@ var DESC = {
   spokenFormat: en.descSpokenFormat,
   streamingAsrModel: en.descStreamingAsrModel,
   senseVoice: en.descSenseVoice,
+  streamingDraft: en.descStreamingDraft,
+  finalProvider: en.descFinalProvider,
+  finalBaseUrl: en.descFinalBaseUrl,
+  finalModel: en.descFinalModel,
+  finalApiKey: en.descFinalApiKey,
+  finalFallbackLocal: en.descFinalFallbackLocal,
+  highlightEnabled: en.descHighlight,
+  readCurrentReply: en.descReadCurrentReply,
   wakeWord: en.descWakeWord,
   toolBeep: en.descToolBeep,
   senseITN: en.descSenseITN,
@@ -5238,12 +5385,13 @@ function createVoiceSettingsSchema(defs) {
       DESC.interruptLevel
     ),
     silenceMs: z2.number().min(500).max(3e4).default(d.silenceMs).description(DESC.silenceMs),
-    idleTimeoutMinutes: z2.number().min(1).max(120).default(d.idleTimeoutMinutes).description(DESC.idleTimeoutMinutes),
+    idleTimeoutMinutes: z2.number().min(-1).max(120).default(d.idleTimeoutMinutes).description(DESC.idleTimeoutMinutes),
     modelHost: z2.string().default(d.modelHost).description(DESC.modelHost),
     autoSend: z2.boolean().default(d.autoSend).description(DESC.autoSend),
     // 批 7N 重做 5/5：与 strings.ts descAutoResume 同步——明确「下次进入语音会话即生效」。
     autoResume: z2.boolean().default(d.autoResume).description(DESC.autoResume),
     mode: z2.union([z2.const("toggle"), z2.const("hold"), z2.const("once")]).default(d.mode).description(DESC.mode),
+    voiceMode: z2.union([z2.const("both"), z2.const("input"), z2.const("read")]).default(d.voiceMode).description(DESC.voiceMode),
     readAloud: z2.union([z2.const("voice"), z2.const("always"), z2.const("off")]).default(d.readAloud).description(DESC.readAloud),
     showCaptions: z2.boolean().default(d.showCaptions).description(DESC.showCaptions),
     showStatusBar: z2.boolean().default(d.showStatusBar).description(DESC.showStatusBar),
@@ -5256,6 +5404,14 @@ function createVoiceSettingsSchema(defs) {
     spokenFormat: z2.boolean().default(d.spokenFormat).description(DESC.spokenFormat),
     streamingAsrModel: z2.union([z2.const("zh"), z2.const("en")]).default(d.streamingAsrModel).description(DESC.streamingAsrModel),
     senseVoice: z2.boolean().default(d.senseVoice).description(DESC.senseVoice),
+    streamingDraft: z2.boolean().default(d.streamingDraft).description(DESC.streamingDraft),
+    finalProvider: z2.union([z2.const("streaming"), z2.const("local"), z2.const("openai")]).default(d.finalProvider).description(DESC.finalProvider),
+    finalBaseUrl: z2.string().default(d.finalBaseUrl).description(DESC.finalBaseUrl),
+    finalModel: z2.string().default(d.finalModel).description(DESC.finalModel),
+    finalApiKey: z2.string().role("secret").default(d.finalApiKey).description(DESC.finalApiKey),
+    finalFallbackLocal: z2.boolean().default(d.finalFallbackLocal).description(DESC.finalFallbackLocal),
+    highlightEnabled: z2.boolean().default(d.highlightEnabled).description(DESC.highlightEnabled),
+    readCurrentReply: z2.boolean().default(d.readCurrentReply).description(DESC.readCurrentReply),
     wakeWord: z2.string().default(d.wakeWord).description(DESC.wakeWord),
     toolBeep: z2.boolean().default(d.toolBeep).description(DESC.toolBeep),
     senseITN: z2.boolean().default(d.senseITN).description(DESC.senseITN),
@@ -5348,7 +5504,7 @@ var Config = z2.object({
   rate: z2.number().min(0.5).max(2).default(1.1),
   interruptLevel: z2.union([z2.const(0), z2.const(1), z2.const(2)]).default(0),
   silenceMs: z2.number().min(500).max(3e4).default(1500),
-  idleTimeoutMinutes: z2.number().min(1).max(120).default(5),
+  idleTimeoutMinutes: z2.number().min(-1).max(120).default(5),
   // 设置面板字段（与 VoiceSettingsValue 一一对应；0.1.7+ 由插件自身 Config 派生读取）。
   // 注意：刻意不标 .volatile() —— schemastery 3.18.4 的 volatile 会破坏 schema 函数
   // 调用形态（sv({}) → {field:{}}），而 0.1.5-rc.3 起的设置分层会调用插件 Config 做
@@ -5358,6 +5514,7 @@ var Config = z2.object({
   autoSend: z2.boolean().default(true),
   autoResume: z2.boolean().default(false),
   mode: z2.union([z2.const("toggle"), z2.const("hold"), z2.const("once")]).default("toggle"),
+  voiceMode: z2.union([z2.const("both"), z2.const("input"), z2.const("read")]).default("both"),
   readAloud: z2.union([z2.const("voice"), z2.const("always"), z2.const("off")]).default("voice"),
   showCaptions: z2.boolean().default(true),
   showStatusBar: z2.boolean().default(true),
@@ -5371,6 +5528,14 @@ var Config = z2.object({
   spokenFormat: z2.boolean().default(true),
   streamingAsrModel: z2.union([z2.const("zh"), z2.const("en")]).default("zh"),
   senseVoice: z2.boolean().default(true),
+  streamingDraft: z2.boolean().default(true),
+  finalProvider: z2.union([z2.const("streaming"), z2.const("local"), z2.const("openai")]).default("local"),
+  finalBaseUrl: z2.string().default(""),
+  finalModel: z2.string().default("sensevoice"),
+  finalApiKey: z2.string().role("secret").default(""),
+  finalFallbackLocal: z2.boolean().default(true),
+  highlightEnabled: z2.boolean().default(true),
+  readCurrentReply: z2.boolean().default(false),
   wakeWord: z2.string().default(""),
   toolBeep: z2.boolean().default(false),
   senseITN: z2.boolean().default(true),
@@ -5408,6 +5573,7 @@ function voiceSettingsFromConfig(config) {
     autoSend,
     autoResume,
     mode,
+    voiceMode,
     readAloud,
     showCaptions,
     showStatusBar,
@@ -5418,6 +5584,14 @@ function voiceSettingsFromConfig(config) {
     spokenFormat,
     streamingAsrModel,
     senseVoice,
+    streamingDraft,
+    finalProvider,
+    finalBaseUrl,
+    finalModel,
+    finalApiKey,
+    finalFallbackLocal,
+    highlightEnabled,
+    readCurrentReply,
     wakeWord,
     toolBeep,
     senseITN,
@@ -5436,6 +5610,7 @@ function voiceSettingsFromConfig(config) {
     llmCorrectProgrammingHotwords,
     asrReplacements
   } = config;
+  const effectiveFinalProvider = finalProvider === "local" && senseVoice === false ? "streaming" : finalProvider;
   return {
     ttsEngine,
     kokoroModel,
@@ -5448,6 +5623,7 @@ function voiceSettingsFromConfig(config) {
     autoSend,
     autoResume,
     mode,
+    voiceMode,
     readAloud,
     showCaptions,
     showStatusBar,
@@ -5458,6 +5634,14 @@ function voiceSettingsFromConfig(config) {
     spokenFormat,
     streamingAsrModel,
     senseVoice,
+    streamingDraft,
+    finalProvider: effectiveFinalProvider,
+    finalBaseUrl,
+    finalModel,
+    finalApiKey,
+    finalFallbackLocal,
+    highlightEnabled,
+    readCurrentReply,
     wakeWord,
     toolBeep,
     senseITN,
@@ -5664,8 +5848,15 @@ function apply(ctx, config) {
     modelHost: () => vset.modelHost,
     // Issue #88：流式识别模型（getter 实时读取；新段只在旧段/在途定稿结束后切换，见 asr-host.ts）。
     streamingAsrModel: () => vset.streamingAsrModel,
-    // P4：SenseVoice 定稿重译开关（实时读取，关闭则不下载/不创建模型）。
-    senseVoice: () => vset.senseVoice,
+    // P4：SenseVoice 定稿模型是否参与（本地定稿，或 OpenAI 定稿的回退）。
+    // 旧 senseVoice 字段保留在配置里兼容旧客户端，但新界面以 finalProvider 为准。
+    senseVoice: () => vset.finalProvider === "local" || vset.finalProvider === "openai" && vset.finalFallbackLocal,
+    streamingDraft: () => vset.streamingDraft !== false,
+    finalProvider: () => vset.finalProvider,
+    finalBaseUrl: () => vset.finalBaseUrl,
+    finalModel: () => vset.finalModel,
+    finalApiKey: () => vset.finalApiKey,
+    finalFallbackLocal: () => vset.finalFallbackLocal !== false,
     // 断句静音阈值（实时读取）：端点 VAD minSilenceDuration 跟随设置。
     silenceMs: () => vset.silenceMs,
     // 批 2：SenseVoice ITN 实时读取；变更触发 worker 重建。
@@ -5990,6 +6181,159 @@ function apply(ctx, config) {
   ctx.effect(
     () => ctx.webServer.register({
       kind: "exact",
+      path: `${base}/provider-models`,
+      handler: (req, res) => {
+        if (denyNonLoopback(req, res)) return;
+        if (req.method !== "GET") {
+          res.setHeader("allow", "GET");
+          respondJson2(res, 405, { code: "method_not_allowed", error: "GET required" });
+          return;
+        }
+        if (!limiter.hit(`provider-models:${clientKey(req)}`, 30, 6e4)) {
+          respondJson2(res, 429, { code: "rate_limited", error: "rate limited" });
+          return;
+        }
+        const target = new URL(req.url ?? "/", "http://localhost").searchParams.get("target");
+        let baseUrl = "";
+        let apiKey = "";
+        if (target === "final") {
+          baseUrl = String(vset.finalBaseUrl ?? "").trim();
+          apiKey = String(vset.finalApiKey ?? "").trim();
+        } else if (target === "tts") {
+          const o = config.openaiTts;
+          const resolved = resolveOnlineTts(
+            {
+              presetId: vset.openaiPreset ?? "",
+              baseUrl: vset.openaiBaseUrl ?? "",
+              model: vset.openaiModel ?? "",
+              apiKey: vset.openaiApiKey ?? "",
+              apiKeys: vset.openaiApiKeys ?? {},
+              voice: ""
+            },
+            { baseUrl: o.baseUrl, model: o.model, voice: o.voice, apiKey: o.apiKey, apiKeys: o.apiKeys }
+          );
+          baseUrl = resolved.baseUrl;
+          apiKey = resolved.apiKey;
+        } else {
+          respondJson2(res, 400, { code: "bad_request", error: "target must be final or tts" });
+          return;
+        }
+        const root = baseUrl.replace(/\/+$/, "");
+        if (!root) {
+          respondJson2(res, 400, { code: "not_configured", error: "base URL is empty" });
+          return;
+        }
+        void (async () => {
+          try {
+            const r = await fetch(`${root}/models`, {
+              headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
+              signal: AbortSignal.timeout(1e4)
+            });
+            if (!r.ok) {
+              respondJson2(res, 502, { code: "models_failed", error: `models endpoint returned ${r.status}` });
+              return;
+            }
+            const data = await r.json();
+            const models = Array.isArray(data?.data) ? data.data.map((m) => typeof m?.id === "string" ? m.id : "").filter(Boolean) : [];
+            respondJson2(res, 200, { models });
+          } catch {
+            respondJson2(res, 502, { code: "models_failed", error: "could not fetch model list" });
+          }
+        })();
+      }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}/llm-models`,
+      handler: (req, res) => {
+        if (denyNonLoopback(req, res)) return;
+        if (req.method !== "GET") {
+          res.setHeader("allow", "GET");
+          respondJson2(res, 405, { code: "method_not_allowed", error: "GET required" });
+          return;
+        }
+        if (!limiter.hit(`llm-models:${clientKey(req)}`, 30, 6e4)) {
+          respondJson2(res, 429, { code: "rate_limited", error: "rate limited" });
+          return;
+        }
+        const llm = ctx.get("llm");
+        void (async () => {
+          const providers = typeof llm?.listProviders === "function" ? llm.listProviders() : [];
+          const out = [];
+          for (const p2 of providers) {
+            let models = [];
+            try {
+              models = typeof llm?.listModels === "function" ? await llm.listModels(p2.id) : [];
+            } catch {
+            }
+            out.push({
+              id: p2.id,
+              name: p2.name ?? p2.id,
+              models: models.map((m) => ({ id: m.id, name: m.name ?? m.id }))
+            });
+          }
+          respondJson2(res, 200, { providers: out });
+        })();
+      }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
+      path: `${base}/speak`,
+      handler: (req, res) => {
+        if (denyNonLoopback(req, res)) return;
+        if (req.method !== "POST") {
+          res.setHeader("allow", "POST");
+          respondJson2(res, 405, { code: "method_not_allowed", error: "POST required" });
+          return;
+        }
+        if (denyCrossOrigin(req, res)) return;
+        if (!config.enabled) {
+          respondJson2(res, 403, { code: "voice_disabled", error: "voice mode disabled" });
+          return;
+        }
+        collectBody(req, res, MAX_JSON_BODY, (body) => {
+          let sessionId = "";
+          let text = "";
+          try {
+            const parsed = JSON.parse(body || "{}");
+            sessionId = typeof parsed.sessionId === "string" ? parsed.sessionId.trim() : "";
+            text = typeof parsed.text === "string" ? parsed.text : "";
+          } catch {
+          }
+          const trimmed = text.trim();
+          if (!sessionId || !trimmed) {
+            respondJson2(res, 400, { code: "bad_request", error: "sessionId and text required" });
+            return;
+          }
+          if (trimmed.length > 12e3) {
+            respondJson2(res, 413, { code: "payload_too_large", error: "text too long" });
+            return;
+          }
+          if (activeVoiceSession !== sessionId) {
+            respondJson2(res, 403, { code: "forbidden", error: "session is not the active voice session" });
+            return;
+          }
+          readMuted.delete(sessionId);
+          if (!limiter.hit(`speak:${clientKey(req)}`, 30, 6e4)) {
+            respondJson2(res, 429, { code: "rate_limited", error: "rate limited" });
+            return;
+          }
+          const segmenter = new SentenceSegmenter();
+          const sentences = [...segmenter.feed(trimmed), ...segmenter.flush()].map((s) => s.trim()).filter(Boolean);
+          const turn = turnOfSession.get(sessionId)?.turn;
+          for (const sentence of sentences) queue.enqueue(sessionId, sentence, turn);
+          respondJson2(res, 200, { ok: true, sentences: sentences.length, turn });
+        });
+      }
+    })
+  );
+  ctx.effect(
+    () => ctx.webServer.register({
+      kind: "exact",
       path: `${base}/config`,
       handler: (req, res) => {
         if (denyNonLoopback(req, res)) return;
@@ -6011,6 +6355,7 @@ function apply(ctx, config) {
           autoSend: vset.autoSend,
           autoResume: vset.autoResume,
           mode: vset.mode,
+          voiceMode: vset.voiceMode,
           readAloud: vset.readAloud,
           // 2026-11-20 UX：进模式前即可判断「云朗读缺 Key」，客户端据此常驻提示。
           ttsNeedsKey: keyState.keyRequired,
@@ -6021,7 +6366,8 @@ function apply(ctx, config) {
           echoGateDb: vset.echoGateDb,
           shortcut: vset.shortcut,
           composerShortcut: vset.composerShortcut,
-          wakeWord: vset.wakeWord,
+          // 非流式定稿不出草稿、不支持唤醒词；客户端模式下必须拿到空值，避免先进入 wake 待机。
+          wakeWord: vset.streamingDraft === false ? "" : vset.wakeWord,
           toolBeep: vset.toolBeep,
           captionFontSize: vset.captionFontSize,
           captionMaxWidth: vset.captionMaxWidth,
@@ -6032,6 +6378,9 @@ function apply(ctx, config) {
           noiseSuppression: vset.noiseSuppression,
           yieldMs: vset.yieldMs,
           senseITN: vset.senseITN,
+          streamingDraft: vset.streamingDraft,
+          highlightEnabled: vset.highlightEnabled,
+          readCurrentReply: vset.readCurrentReply,
           cacheDir: config.cacheDir,
           ttsEngine: currentEngine(),
           openaiPreset: vset.openaiPreset,
@@ -6577,7 +6926,7 @@ function apply(ctx, config) {
           const clearAllMap = Array.isArray(rawClear) && rawClear.includes("openaiApiKeys");
           try {
             const next = await persistSettings(rest, clearAllMap);
-            const out = { ...next, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {} };
+            const out = { ...next, openaiApiKey: "", mimoApiKey: "", openaiApiKeys: {}, finalApiKey: "" };
             respondJson2(res, 200, { ok: true, managedBy: "plugin", value: out });
           } catch (e) {
             const isValidation = e instanceof Error && e.name === "ValidationError";

@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createSenseWorkerClient, type SenseWorkerClient } from './sense-worker.ts'
+import { transcribeOpenAi } from './asr-openai.ts'
 
 // sherpa-onnx 无 TS 声明，定义我们用到的极小面。
 import sherpa_onnx from 'sherpa-onnx'
@@ -136,6 +137,14 @@ export interface AsrRuntimeOptions {
   streamingAsrModel?: () => StreamingAsrModel
   /** P4：SenseVoice 定稿重译开关（getter 实时读设置；false 时不下载/不创建模型）。 */
   senseVoice: () => boolean
+  /** 是否显示流式草稿；false 时批量 /asr partial 回空文本。 */
+  streamingDraft?: () => boolean
+  /** 非流式定稿来源；缺省按旧行为：senseVoice ? local : streaming。 */
+  finalProvider?: () => 'streaming' | 'local' | 'openai'
+  finalBaseUrl?: () => string
+  finalModel?: () => string
+  finalApiKey?: () => string
+  finalFallbackLocal?: () => boolean
   /** 断句静音阈值（getter 实时读设置，毫秒）：驱动端点 VAD 的 minSilenceDuration。 */
   silenceMs: () => number
   /** 批 2：SenseVoice 逆文本归一化开关（getter 实时读设置；默认 true = I10）。 */
@@ -291,6 +300,12 @@ export function rmsOf(samples: Float32Array): number {
 
 export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
   const { cacheDir, modelHost, streamingAsrModel, broadcast, senseVoice, silenceMs, senseITN, allowCustomHost, bargeInMode } = options
+  const streamingDraft = options.streamingDraft ?? (() => true)
+  const finalProvider = options.finalProvider ?? (() => (senseVoice() ? 'local' : 'streaming'))
+  const finalBaseUrl = options.finalBaseUrl ?? (() => '')
+  const finalModel = options.finalModel ?? (() => '')
+  const finalApiKey = options.finalApiKey ?? (() => '')
+  const finalFallbackLocal = options.finalFallbackLocal ?? (() => true)
   /** 设置面板实时进度：记录最近一次 asr-progress（含 VAD/SenseVoice 下载）。 */
   let lastProgress: { file: string; percent: number } | null = null
   const localBroadcast = (event: string, payload: unknown): void => {
@@ -866,7 +881,7 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
           }
         }
       }
-      if (!final) return { text, model: seg.model, endpoint, isSpeech }
+      if (!final) return { text: streamingDraft() ? text : '', model: seg.model, endpoint, isSpeech }
       if (seg.freed || recognizerDisposed) return { text: '', dropped: true }
       // 并发 final 守卫：同 epoch 已在定稿 → 等待并复用其结果。
       const inflightMap = finalizing.get(sessionId)
@@ -907,8 +922,10 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
       }
       finalizeP = (async (): Promise<string> => {
         const all = seg.allSamples
+        const provider = finalProvider()
+        const wantLocal = provider === 'local' || (provider === 'openai' && finalFallbackLocal())
         let senseTimer: ReturnType<typeof setTimeout> | null = null
-        const senseP = all.length > 0
+        const senseP = wantLocal && all.length > 0
           ? Promise.race([
               senseTranscribe(all),
               new Promise<null>((resolve) => {
@@ -916,6 +933,14 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
               }),
             ]).finally(() => {
               if (senseTimer) clearTimeout(senseTimer)
+            })
+          : Promise.resolve(null)
+        const openAiP = provider === 'openai' && all.length > 0
+          ? transcribeOpenAi(all, {
+              baseUrl: finalBaseUrl(),
+              apiKey: finalApiKey(),
+              model: finalModel(),
+              timeoutMs: 30000,
             })
           : Promise.resolve(null)
         let settled = seg.lastText
@@ -936,9 +961,21 @@ export function createAsrRuntime(options: AsrRuntimeOptions): AsrRuntime {
         } finally {
           freeSegment(seg)
         }
-        const sense = await senseP
-        // 空串掩蔽修复：SenseVoice 返回空/空白视同未产出，回退 zipformer 定稿。
-        return (sense && sense.trim() ? sense : settled) || ''
+        if (provider === 'openai') {
+          const remote = await openAiP
+          if (remote && remote.trim()) return remote.trim()
+          if (wantLocal) {
+            const local = await senseP
+            if (local && local.trim()) return local
+          }
+          return settled || ''
+        }
+        if (provider === 'local') {
+          const local = await senseP
+          // 空串掩蔽修复：SenseVoice 返回空/空白视同未产出，回退 zipformer 定稿。
+          return (local && local.trim() ? local : settled) || ''
+        }
+        return settled || ''
       })().then((text): Transcript => {
         const finalText = { text, model: seg.model }
         const dropped = (): Transcript => {

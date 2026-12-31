@@ -199,6 +199,8 @@ t('strings（R1 M-2 补强，R2 Minor-1）：全量零引用死键扫描（动�
   const vlSrc = read('src/voice-labels.ts')
   const errSrc = read('src/errors.ts')
   const sfSrc = read('src/settings-form.tsx')
+  const indexSrc = read('src/index.ts')
+  const pendingSrc = read('src/effective-pending.ts')
   // 动态消费白名单（全部从源码派生，防硬编码清单过期；实测覆盖 72 个词典键）：
   //  ① *Label——**不搞 blanket 豁免**（R3：注入无 base Row 的 zzFakeLabel 会被 blanket 放行），
   //     改为从 settings-form 的 Row name / 子控件 field 派生（Row 经 tr(`${name}Label`) 模板消费，
@@ -219,6 +221,10 @@ t('strings（R1 M-2 补强，R2 Minor-1）：全量零引用死键扫描（动�
     ...[...cliSrc.matchAll(/key: '([a-zA-Z0-9]+)'/g)].map((m) => m[1]),
     ...[...vlSrc.matchAll(/'([a-zA-Z][a-zA-Z0-9]*)'/g)].map((m) => m[1]).filter((k) => zhKeys.includes(k)),
     ...[...errSrc.matchAll(/'([a-zA-Z][a-zA-Z0-9]*)'/g)].map((m) => m[1]).filter((k) => zhKeys.includes(k)),
+    // 宿主 Config/schema 仍保留的兼容字段描述（如 caption/readAloud），UI 已不展示；
+    // 这些键由 index.ts 的 DESC 通过 en.<key> 消费，不计为死键。
+    ...[...indexSrc.matchAll(/\ben\.([a-zA-Z][a-zA-Z0-9]*)/g)].map((m) => m[1]).filter((k) => zhKeys.includes(k)),
+    ...[...pendingSrc.matchAll(/label: '([a-zA-Z][a-zA-Z0-9]*)'/g)].map((m) => m[1]).filter((k) => zhKeys.includes(k)),
   ])
   // 主扫描：键作为字面量出现在某个 t()/tr()/tk() 调用的参数里（含三元分支形态
   // tr(cond ? 'A' : 'B')——engineBadge* 即此形态，直接参数正则会漏）。

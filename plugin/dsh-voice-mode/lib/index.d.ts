@@ -54,6 +54,7 @@ export interface VoiceSettingsValue {
   autoSend: boolean
   autoResume: boolean
   mode: 'toggle' | 'hold' | 'once'
+  voiceMode: 'both' | 'input' | 'read'
   readAloud: 'voice' | 'always' | 'off'
   showCaptions: boolean
   showStatusBar: boolean
@@ -64,6 +65,14 @@ export interface VoiceSettingsValue {
   spokenFormat: boolean
   streamingAsrModel: StreamingAsrModel
   senseVoice: boolean
+  streamingDraft: boolean
+  finalProvider: 'streaming' | 'local' | 'openai'
+  finalBaseUrl: string
+  finalModel: string
+  finalApiKey: string
+  finalFallbackLocal: boolean
+  highlightEnabled: boolean
+  readCurrentReply: boolean
   wakeWord: string
   toolBeep: boolean
   senseITN: boolean
@@ -111,6 +120,7 @@ export interface Config {
   autoSend: boolean
   autoResume: boolean
   mode: 'toggle' | 'hold' | 'once'
+  voiceMode: 'both' | 'input' | 'read'
   readAloud: 'voice' | 'always' | 'off'
   showCaptions: boolean
   showStatusBar: boolean
@@ -121,6 +131,14 @@ export interface Config {
   spokenFormat: boolean
   streamingAsrModel: StreamingAsrModel
   senseVoice: boolean
+  streamingDraft: boolean
+  finalProvider: 'streaming' | 'local' | 'openai'
+  finalBaseUrl: string
+  finalModel: string
+  finalApiKey: string
+  finalFallbackLocal: boolean
+  highlightEnabled: boolean
+  readCurrentReply: boolean
   wakeWord: string
   toolBeep: boolean
   senseITN: boolean

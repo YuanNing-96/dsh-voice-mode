@@ -23,14 +23,14 @@ export const NEXT_ENTRY_FIELD_SPECS: readonly PendingField[] = [
   { key: 'autoResume', label: 'autoResumeLabel' },
   { key: 'wakeWord', label: 'wakeWordLabel' },
   { key: 'toolBeep', label: 'toolBeepLabel' },
-  { key: 'captionFontSize', label: 'captionFontSizeLabel' },
-  { key: 'captionMaxWidth', label: 'captionMaxWidthLabel' },
   { key: 'backchannelYield', label: 'backchannelYieldLabel' },
   { key: 'yieldMs', label: 'yieldMsLabel' },
   { key: 'bargeInSalvage', label: 'bargeInSalvageLabel' },
   { key: 'llmCorrect', label: 'llmCorrectLabel' },
   { key: 'noiseSuppression', label: 'noiseSuppressionLabel' },
   { key: 'idleTimeoutMinutes', label: 'idleTimeoutMinutesLabel' },
+  { key: 'captionFontSize', label: 'captionFontSizeLabel' },
+  { key: 'captionMaxWidth', label: 'captionMaxWidthLabel' },
 ]
 
 /**

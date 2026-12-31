@@ -196,6 +196,7 @@ import { VoiceSettingsCard } from './settings-form.tsx'
 import { createHttpScope } from './settings-http-scope.ts'
 import { takeOnceHint } from './once-hint.ts'
 import { redactSecrets } from './redact.ts'
+import { createBodyHighlighter, latestAssistantReplyText, type HighlightColorScheme } from './body-highlight.ts'
 
 /** /presets 缓存（模块级，一次拉取；失败返回 null 且不缓存，下次重试）。 */
 let presetVoiceCache: Record<string, string> | null = null
@@ -236,6 +237,8 @@ interface VoiceUiState {
   error: string | null
   /** 正在朗读的句子字幕（播放引擎写入）。 */
   playingCaption: string | null
+  /** 正在朗读句所属的宿主回合（用于在正文中定位当前回复）。 */
+  playingTurn?: number
   /** 最近朗读过的句子历史（同会话保留最近 8 句供浮层展开回看）。 */
   captionHistory: string[]
   /** 末句自然播完后的短暂驻留标记（避免短句一闪而过看清前就消失）。 */
@@ -312,6 +315,8 @@ interface SpokenLine {
 interface PlayFrame {
   sessionId: string
   seq: number
+  /** host 回合号；旧宿主可能缺省。 */
+  turn?: number
   /** 剥离 markdown 后的句子文本（实时字幕）。 */
   text: string
   /** 整句音频字节（MP3 或 WAV；自有 ArrayBuffer 缓冲，可直接入 Blob）。 */
@@ -800,10 +805,12 @@ export function apply(ctx: any): void {
         order: 10,
         inject: (): VoiceSlotActions => ({ bus }),
       },
-      VoiceStatusBar,
+      VoiceStatusPill,
     ),
   )
 
+  // 旧字幕浮层停用（新设计用正文高亮 + 状态浮窗）；保留槽位以兼容旧宿主/热重载，
+  // 组件本身返回空，不再渲染字幕。
   injectSlot('shell.overlay', () =>
     ctx.slots.register(
       {
@@ -931,6 +938,7 @@ function createAudioEngine(
   /** Web Audio 的 start(at) 同时包含在播和预调度的句子。按插入顺序保留字幕与音频。 */
   const activeSrcs = new Map<AudioBufferSourceNode, { frame: PlayFrame; at: number }>()
   const currentCaption = (): string | null => activeSrcs.values().next().value?.frame.text ?? null
+  const currentTurn = (): number | undefined => activeSrcs.values().next().value?.frame.turn
   let decoder: object | null = null
 
   const warm = (): void => {
@@ -1023,7 +1031,7 @@ function createAudioEngine(
     if (!frame) {
       revokeFallbackUrl()
       fallbackBusy = false
-      setUi({ playing: false, playingCaption: null })
+      setUi({ playing: false, playingCaption: null, playingTurn: undefined })
       onAllPlayed?.()
       return
     }
@@ -1048,7 +1056,7 @@ function createAudioEngine(
       if (!fallback && ctx) {
         if (pending.length > 0) drainPending()
         else {
-          setUi({ playing: false, playingCaption: null })
+          setUi({ playing: false, playingCaption: null, playingTurn: undefined })
           onAllPlayed?.()
         }
       } else playFallback()
@@ -1078,7 +1086,7 @@ function createAudioEngine(
         // 忽略：无 ctx（全面降级）时由浏览器原生 echoCancellation 兜底
       }
     }
-    setUi({ playing: true, playingCaption: frame.text, ttsNotice: null })
+    setUi({ playing: true, playingCaption: frame.text, playingTurn: frame.turn, ttsNotice: null })
     fixtureRecorder.mark('tts-sentence', frame.text)
     // Issue #78 审计补强：<audio> 元素在某些环境（媒体解码器挂死、系统音频服务卡住）
     // 既不派发 ended 也不派发 error —— fallbackBusy 永久为真，pending 从此不再推进，
@@ -1123,10 +1131,10 @@ function createAudioEngine(
             }
             // 全队列播完才收门面状态（以在播源数为准：多句连播时 pending 会先空）。
             if (activeSrcs.size === 0 && pending.length === 0) {
-              setUi({ playing: false, playingCaption: null })
+              setUi({ playing: false, playingCaption: null, playingTurn: undefined })
               onAllPlayed?.()
             } else if (activeSrcs.size > 0) {
-              setUi({ playingCaption: currentCaption() })
+              setUi({ playingCaption: currentCaption(), playingTurn: currentTurn() })
             }
           }
           src.start(at)
@@ -1152,7 +1160,7 @@ function createAudioEngine(
           } catch {
             // 埋点失败不影响播放
           }
-          setUi({ playing: true, playingCaption: currentCaption(), ttsNotice: null })
+          setUi({ playing: true, playingCaption: currentCaption(), playingTurn: currentTurn(), ttsNotice: null })
           // fixture 录制：主路径（Web Audio）的句边界。此前只接了 <audio> 降级路径，
           // 实测两次真机录制的 tts-sentence 标注全为空——就是漏在这里。
           fixtureRecorder.mark('tts-sentence', frame.text)
@@ -1219,7 +1227,7 @@ function createAudioEngine(
         }
       }
       activeSrcs.clear()
-      setUi({ playing: false, playingCaption: null })
+      setUi({ playing: false, playingCaption: null, playingTurn: undefined })
     },
     warm,
     /** Issue #78：停掉挂起兜底重试（skip/dispose 时调用，避免卸载后仍在 resume）。 */
@@ -1265,6 +1273,10 @@ export interface ReplayCacheLimits {
 
 function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: ReplayCacheLimits): VoiceBus {
   let activeSessionId: string | null = null
+  const bodyHighlighter = createBodyHighlighter({
+    colorScheme: (): HighlightColorScheme =>
+      typeof document !== 'undefined' && document.body.hasAttribute('data-ds-dark-theme') ? 'dark' : 'light',
+  })
   type DraftAutoSendGuard = {
     revision?: number
     token?: object
@@ -1587,6 +1599,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     autoSend: true,
     autoResume: false,
     mode: 'toggle',
+    voiceMode: 'both',
     readAloud: 'voice',
     showCaptions: true,
     showStatusBar: true,
@@ -1610,6 +1623,9 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     // 批 B：5 ASR 字段默认值，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
     senseITN: true,
     senseVoice: true,
+    streamingDraft: true,
+    highlightEnabled: true,
+    readCurrentReply: false,
   }
   /** Issue #15 批 7：notice 的 5s 自动清除计时器（bus 级 setNotice 用；autoResume 引导
    *  提示仍用组件级自持计时器——两条路径的清除互不冲撞（双向 === hint 守卫，审查 M2 推证）。 */
@@ -1863,6 +1879,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
     }
     const previousScope = ui.boot.readAloud
     Object.assign(ui, patch)
+    bodyHighlighter.sync(ui.playing, ui.playingCaption, ui.playingTurn, ui.boot.highlightEnabled !== false)
     // /config 与其它标签页的 display 共用同一入口。关掉朗读时连已预调度的声音也要停。
     if (ui.boot.readAloud !== previousScope &&
         (ui.boot.readAloud === 'off' || (previousScope === 'always' && !activeSessionId))) {
@@ -2319,13 +2336,14 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
   }
   /** 把缓存句直插播放引擎（重播唯一出口；seq 用独立命名空间）。 */
   const replayLineIntoEngine = (item: SpokenLine): void => {
-    const frame: PlayFrame = { sessionId: item.sessionId, seq: REPLAY_SEQ_BASE + ++replaySeq, text: item.text, audio: item.bytes }
+    const frame: PlayFrame = { sessionId: item.sessionId, seq: REPLAY_SEQ_BASE + ++replaySeq, turn: item.turn, text: item.text, audio: item.bytes }
     if (item.mime) frame.mime = item.mime
     queuePlayback(frame)
   }
 
   const processAudioFrame = (frame: TtsChunkFrame): void => {
-    const readAloud = ui.boot.readAloud ?? 'voice'
+    if (ui.boot.voiceMode === 'input') return
+    const readAloud = ui.boot.voiceMode === 'read' ? 'voice' : (ui.boot.readAloud ?? 'voice')
     if (readAloud === 'off') return
     const alwaysHere =
       readAloud === 'always' &&
@@ -2394,6 +2412,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
       queuePlayback({
         sessionId: frame.sessionId,
         seq: frame.sentenceId,
+        turn: frame.turn,
         text: frame.text ?? '',
         audio: buf,
         mime: frame.mime,
@@ -2862,6 +2881,7 @@ function createVoiceBus(basePath: string = BASE_PATH, ctx?: any, replayLimits?: 
       }).catch(() => {})
     },
     dispose() {
+      bodyHighlighter.dispose()
       if (noticeTimer) {
         clearTimeout(noticeTimer)
         noticeTimer = null
@@ -2911,6 +2931,8 @@ interface VoiceBootConfig {
   autoResume: boolean
   /** once = 说完一段、回复读完后自动退出。 */
   mode: 'toggle' | 'hold' | 'once'
+  /** 语音对话模式：both 输入+朗读；input 仅语音输入；read 仅朗读。 */
+  voiceMode: 'both' | 'input' | 'read'
   /** 朗读回复：voice 仅语音模式 / always 当前可见会话的每条回复 / off 从不。 */
   readAloud: 'voice' | 'always' | 'off'
   /** 字幕浮层开关（默认开）。 */
@@ -2927,6 +2949,12 @@ interface VoiceBootConfig {
   composerShortcut: string
   /** 唤醒词（空 = 关；asr.ts 检测入口，当前宿主侧保留接口）。 */
   wakeWord: string
+  /** 是否显示流式草稿（根模式选非流式定稿时为 false）。 */
+  streamingDraft: boolean
+  /** 朗读时是否在正文高亮当前句。 */
+  highlightEnabled: boolean
+  /** 进入纯朗读模式是否先读当前最后一条回复。 */
+  readCurrentReply: boolean
   /** Issue #88：流式识别模型；en 时启用英文 backchannel 词（客户端只读，设置本身由宿主执行）。 */
   streamingAsrModel?: 'zh' | 'en'
   /** 工具调用提示音（默认关）。 */
@@ -3125,7 +3153,6 @@ function MicMenu({
   canReplayTurn: boolean
 }): React.ReactElement {
   const modeGroupId = React.useId()
-  const readGroupId = React.useId()
   const [snap, setSnap] = useState(() => scope.getSnapshot())
   useEffect(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope])
   const menuRef = useRef<HTMLDivElement | null>(null)
@@ -3238,14 +3265,6 @@ function MicMenu({
         )}
       </div>
       <div className="dshvm-menu-sep" role="separator" />
-      <div role="group" aria-labelledby={readGroupId}>
-        <div id={readGroupId} className="dshvm-menu-label">{t('readAloudLabel')}</div>
-        {(['voice', 'always', 'off'] as const).map((m) =>
-          item('menuitemradio', read === m, t(m === 'voice' ? 'readAloudVoice' : m === 'always' ? 'readAloudAlways' : 'readAloudOff'), () => set('readAloud', m)),
-        )}
-      </div>
-      <div className="dshvm-menu-sep" role="separator" />
-      {item('menuitemcheckbox', v.showCaptions !== false, t('showCaptionsLabel'), () => set('showCaptions', v.showCaptions === false))}
       {item('menuitemcheckbox', v.showStatusBar !== false, t('showStatusBarLabel'), () => set('showStatusBar', v.showStatusBar === false))}
       {item('menuitemcheckbox', v.autoSend !== false, t('autoSendLabel'), () => set('autoSend', v.autoSend === false))}
       <div className="dshvm-menu-sep" role="separator" />
@@ -3355,6 +3374,7 @@ export function MicButton({
       autoSend: true,
       autoResume: false,
       mode: 'toggle',
+      voiceMode: 'both',
       readAloud: 'voice',
       showCaptions: true,
       showStatusBar: true,
@@ -3376,10 +3396,13 @@ export function MicButton({
       // Issue #93：采集端降噪（默认开）。
       noiseSuppression: true,
       yieldMs: 1500,
-      // 批 B：5 ASR 字段默认值，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
-      senseITN: true,
-      senseVoice: true,
-    }
+    // 批 B：5 ASR 字段默认值，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
+    senseITN: true,
+    senseVoice: true,
+    streamingDraft: true,
+    highlightEnabled: true,
+    readCurrentReply: false,
+  }
 
   useVoiceCss()
 
@@ -3442,6 +3465,7 @@ export function MicButton({
         autoSend: c.autoSend ?? cur.autoSend,
         autoResume: c.autoResume === true,
         mode: c.mode === 'hold' || c.mode === 'once' ? c.mode : 'toggle',
+        voiceMode: c.voiceMode === 'input' ? 'input' : c.voiceMode === 'read' ? 'read' : 'both',
         ...displaySettings(c),
         bargeInMode: c.bargeInMode === 'manual' ? 'manual' : c.bargeInMode === 'detect' ? 'detect' : 'auto',
         echoGateDb: typeof c.echoGateDb === 'number' ? Math.min(12, Math.max(3, c.echoGateDb)) : cur.echoGateDb,
@@ -3467,6 +3491,9 @@ export function MicButton({
         // 类型校验严格 + 默认值兜底，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
         senseITN: c.senseITN === false ? false : true,
         senseVoice: c.senseVoice === false ? false : true,
+        streamingDraft: c.streamingDraft !== false,
+        highlightEnabled: c.highlightEnabled !== false,
+        readCurrentReply: c.readCurrentReply === true,
         // P1-2：引擎/预设透传（探针用；不改既有行为，缺省 undefined 时探针退回设置快照）。
         ttsEngine: c.ttsEngine,
         openaiPreset: typeof c.openaiPreset === 'string' ? c.openaiPreset : '',
@@ -3476,6 +3503,7 @@ export function MicButton({
         ttsNeedsKey: c.ttsNeedsKey === true,
         ttsKeyPresent: c.ttsKeyPresent === true,
       }
+      if (!next.streamingDraft) next.wakeWord = ''
       // Issue #15 UX：快捷键非法值的客户端提示入口（settings-form 失焦校验之外的
       // 运行态兜底）——parseShortcut 对非法值返回 null（快捷键静默禁用），用户以为
       // 生效却无反应；空串 = 主动关闭不提示。设置修正后下次进入即恢复。
@@ -3531,7 +3559,10 @@ export function MicButton({
     // B-2：默认（真实用户活动）刷新「用户活动时刻」；续期调用传 false —— 2h 绝对上限
     // 以最后一次真实用户活动为起点，朗读续期不应把它往后推。
     if (userActivity) idleUserActivityAtRef.current = Date.now()
-    const idleMs = (bootNow().idleTimeoutMinutes > 0 ? bootNow().idleTimeoutMinutes : 10) * 60 * 1000
+    const idleMinutes = bootNow().idleTimeoutMinutes
+    // -1 = 不自动退出：只清掉旧定时器，不再 arm 新定时器（0/其他非法旧值仍沿用 10 分钟兜底）。
+    if (idleMinutes === -1) return
+    const idleMs = (idleMinutes > 0 ? idleMinutes : 10) * 60 * 1000
     // 批 G 任务 2：9:30 弹 toast「30 秒后自动退出」——总时长 ≤ 30s 时跳过预警（避免直接退出又立刻闪提示）。
     if (idleMs > 30_000) {
       idleWarnTimerRef.current = setTimeout(() => {
@@ -5557,6 +5588,37 @@ export function MicButton({
         void bus.exit(sid)
         return
       }
+      if (cfg.voiceMode === 'read') {
+        // 仅朗读：host 会话已激活（TTS 仍走 activeVoiceSession），但不开麦克风。
+        // engine 未 start，不占音频输入；退出时 engineRef=null，不会误关采集。
+        engineRef.current = null
+        micReadyRef.current = true
+        setLastVoiceSession(sid)
+        setLocalMode('on')
+        resetIdle()
+        if (cfg.readCurrentReply) {
+          let currentText: string | null = null
+          try {
+            currentText = latestAssistantReplyText()
+          } catch {
+            currentText = null
+          }
+          if (currentText) {
+            void fetch(`${location.origin}${basePath}/speak`, {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ sessionId: sid, text: currentText }),
+              signal: AbortSignal.timeout(10000),
+            }).catch(() => {
+              // 当前回复拉取失败时退回本地已缓存回合，至少不静默。
+              bus.replayLastTurn('voice')
+            })
+          } else {
+            bus.replayLastTurn('voice')
+          }
+        }
+        return
+      }
       await engine.start()
       if (!mountedRef.current || enterEpochRef.current !== myEnter) {
         if (engineRef.current === engine) engineRef.current = null // I-7：取消后重进时不得清掉新引擎
@@ -6107,6 +6169,7 @@ export function MicButton({
       } else if (pausedForHiddenRef.current && localRef.current === 'on') {
         const waitFlush = hiddenFlushRef.current
         const resumeMic = (): void => {
+          if (bootNow().voiceMode === 'read') return
           if ((typeof document !== 'undefined' && document.hidden) || !pausedForHiddenRef.current || localRef.current !== 'on') return
           pausedForHiddenRef.current = false
           void engineRef.current?.start().catch(() => {
@@ -6803,6 +6866,23 @@ export function MicButton({
                 <i key={i} style={{ height: h }} />
               ))}
             </span>
+          ) : bus.ui.boot?.voiceMode === 'read' ? (
+            <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
+              <path fill="currentColor" d="M4 9.5h3.2L12 6v12l-4.8-3.5H4z" />
+              <path fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" d="M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4" />
+            </svg>
+          ) : bus.ui.boot?.voiceMode === 'both' ? (
+            <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
+              <path fill="currentColor" d="M3.5 9.2h2.7L9.4 6.4v8.2l-3.2-2.8H3.5z" />
+              <path
+                d="M16.2 13.6a2.4 2.4 0 0 0 2.4-2.4V8.3a2.4 2.4 0 0 0-4.8 0v2.9a2.4 2.4 0 0 0 2.4 2.4Zm-4.1-1.5a4.2 4.2 0 0 0 8.2 0M16.2 16.4v2.2M14.2 18.6h4"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth={1.5}
+                strokeLinecap="round"
+              />
+              <path d="M20.5 3.5 3.5 20.5" fill="none" stroke="currentColor" strokeWidth={1.4} strokeLinecap="round" />
+            </svg>
           ) : (
             <svg viewBox="0 0 24 24" width={16} height={16} aria-hidden="true">
               <path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" />
@@ -6889,6 +6969,134 @@ export function MicButton({
 /** 输入框上方的常驻状态条（仅模式激活时显示）。 */
 interface StatusBarProps extends VoiceSlotActions {
   sessionId?: string
+}
+
+/** 输入框旁的状态小浮窗：默认只显示一行状态，点开看详情与快捷操作。 */
+export function VoiceStatusPill({ bus, sessionId }: StatusBarProps): React.ReactElement {
+  useLang()
+  const [b, setB] = useState(() => ({ active: bus.activeSessionId, ui: bus.ui }))
+  const [expanded, setExpanded] = useState(false)
+  useEffect(() => bus.subscribe(setB), [bus])
+  const pillVisible = b.active === sessionId && b.ui.boot?.showStatusBar !== false
+  useEffect(() => {
+    if (!pillVisible) setExpanded(false)
+  }, [pillVisible])
+  const isActive = b.active === sessionId
+  if (!isActive || b.ui.boot?.showStatusBar === false) return <></>
+  const release = t(b.ui.mode === 'hold' && b.ui.boot?.autoSend === false ? 'releaseToDraft' : 'releaseToSend')
+  const stateText = b.ui.error
+    ? b.ui.error
+    : b.ui.notice
+      ? b.ui.notice
+      : b.ui.idleWarn
+        ? t('idleWarn30s')
+        : b.ui.state === 'loading-model'
+          ? t('loadingModel')
+          : b.ui.state === 'transcribing'
+            ? t('recognizing')
+            : b.ui.holding
+              ? t('barHolding', { release })
+              : b.ui.playing
+                ? t('reading')
+                : b.ui.turn === 'agent-speaking'
+                  ? t('thinking')
+                  : b.ui.state === 'wake'
+                    ? t('sayWake').replace('{wake}', b.ui.wakeWord || t('wakeWord'))
+                    : b.ui.mode === 'hold'
+                      ? t('barHold', { release })
+                      : b.ui.mode === 'once'
+                        ? t('barOnce')
+                        : t('barListening')
+  const dot = b.ui.error
+    ? 'var(--dsw-alias-state-error-primary, #cf222e)'
+    : b.ui.playing || b.ui.turn === 'agent-speaking'
+      ? 'var(--dsw-alias-state-business-primary, #0969da)'
+      : 'var(--dsw-alias-state-success-primary, #2ea043)'
+  const detail = b.ui.error || b.ui.notice || stateText
+  return (
+    <div data-dshvm="status-pill-wrap" style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+      <button
+        type="button"
+        data-dshvm="status-pill"
+        aria-expanded={expanded}
+        aria-label={`${stateText}${expanded ? '' : ' · ' + t('statusPillHint')}`}
+        onClick={() => setExpanded((v) => !v)}
+        style={{
+          display: 'inline-flex',
+          alignItems: 'center',
+          gap: 6,
+          maxWidth: '100%',
+          padding: '4px 9px',
+          borderRadius: 999,
+          border: '1px solid var(--dsw-alias-border-l2)',
+          background: 'var(--dsw-alias-bg-layer-2)',
+          color: 'var(--dsw-alias-label-primary)',
+          fontSize: 11.5,
+          lineHeight: '16px',
+          cursor: 'pointer',
+          boxShadow: '0 1px 3px rgba(0, 0, 0, 0.06)',
+        }}
+      >
+        <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: dot, flexShrink: 0 }} />
+        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{stateText}</span>
+        <span aria-hidden="true" style={{ color: 'var(--dsw-alias-label-tertiary)', fontSize: 10 }}>
+          {expanded ? '⌃' : '⌄'}
+        </span>
+      </button>
+      <span role="status" aria-live="polite" aria-atomic="true" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+        {detail}
+      </span>
+      {expanded && (
+        <div
+          role="region"
+          aria-label={t('statusPillDetail')}
+          style={{
+            marginTop: 6,
+            maxWidth: 'min(360px, 80vw)',
+            padding: '9px 11px',
+            borderRadius: 10,
+            border: '1px solid var(--dsw-alias-border-l2)',
+            background: 'var(--dsw-alias-bg-layer-3)',
+            color: 'var(--dsw-alias-label-secondary)',
+            fontSize: 11.5,
+            lineHeight: '17px',
+            boxShadow: '0 8px 22px rgba(0, 0, 0, 0.14)',
+          }}
+        >
+          <div style={{ color: b.ui.error ? 'var(--dsw-alias-state-error-primary)' : 'var(--dsw-alias-label-primary)', fontWeight: 600 }}>{stateText}</div>
+          {b.ui.model && (
+            <div style={{ marginTop: 3, fontVariantNumeric: 'tabular-nums' }}>
+              {t('loadingModel')} {b.ui.model.file} {b.ui.model.percent}%
+            </div>
+          )}
+          {detail !== stateText && <div style={{ marginTop: 3, overflowWrap: 'anywhere' }}>{detail}</div>}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 7 }}>
+            {b.ui.playing && (
+              <button
+                type="button"
+                data-dshvm="skip"
+                aria-label={t('skipReading')}
+                onClick={() => bus.skipSentence()}
+                style={{ border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', padding: 0, fontSize: 11.5 }}
+              >
+                {t('skipReading')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (exitModeExternal) exitModeExternal()
+                else void bus.exit(sessionId!)
+              }}
+              style={{ marginLeft: 'auto', border: 'none', background: 'transparent', color: 'var(--dsw-alias-label-secondary)', cursor: 'pointer', padding: 0, fontSize: 11.5 }}
+            >
+              {t('exit')}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactElement {
@@ -7157,6 +7365,26 @@ export function VoiceStatusBar({ bus, sessionId }: StatusBarProps): React.ReactE
             {String(Math.floor(elapsedSec / 60)).padStart(2, '0')}:{String(elapsedSec % 60).padStart(2, '0')}
           </span>
         )}
+        {b.ui.playing && (
+          <button
+            type="button"
+            data-dshvm="skip"
+            aria-label={t('skipReading')}
+            onClick={() => bus.skipSentence()}
+            style={{
+              flexShrink: 0,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--dsw-alias-label-secondary, #57606a)',
+              cursor: 'pointer',
+              padding: '2px 4px',
+              borderRadius: 4,
+              fontSize: 12,
+            }}
+          >
+            {t('skipReading')}
+          </button>
+        )}
         <button
           type="button"
           data-dshvm="diag"
@@ -7294,7 +7522,8 @@ export function VoiceOverlay({ bus }: OverlayProps): React.ReactElement {
     return bus.subscribe(setB)
   }, [bus])
 
-  const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false
+  // 字幕浮层已停用：正文高亮承担“正在读哪句”，状态由输入框状态浮窗承担。
+  const visible = false && (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false
   useEffect(() => {
     if (!visible && expanded) {
       setExpanded(false)

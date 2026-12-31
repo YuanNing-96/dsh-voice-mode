@@ -513,12 +513,14 @@ function TextField({
   value,
   placeholder,
   type = 'text',
+  disabled = false,
 }: {
   score: ScopeController
   field: string
   value: unknown
   placeholder?: string
   type?: 'text' | 'password'
+  disabled?: boolean
 }): React.ReactElement {
   const [draft, setDraft] = useState<string>(String(value ?? ''))
   useEffect(() => {
@@ -530,12 +532,13 @@ function TextField({
   }
   return (
     <input
-      style={inputStyle}
+      style={disabled ? { ...inputStyle, opacity: 0.5, cursor: 'not-allowed' } : inputStyle}
       aria-label={tr(`${field}Label` as TKey)}
       type={type}
       autoComplete={type === 'password' ? 'new-password' : undefined}
       value={draft}
       placeholder={placeholder}
+      disabled={disabled}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
       onKeyDown={(e) => {
@@ -1087,6 +1090,196 @@ function SelectField({
       )}
       {footer?.(showCustomInput ? custom : cur)}
     </span>
+  )
+}
+
+/**
+ * 模型下拉 + 刷新：刷新成功时用下拉选择；接口不支持/失败时 SelectField
+ * 自动回落到手动输入（值不在选项列表 → 显示自定义输入框）。
+ */
+function ModelListField({
+  score,
+  field,
+  value,
+  target,
+  placeholder,
+}: {
+  score: ScopeController
+  field: string
+  value: unknown
+  target: 'final' | 'tts'
+  placeholder?: string
+}): React.ReactElement {
+  const [models, setModels] = useState<string[]>([])
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const load = (): void => {
+    if (loading) return
+    setLoading(true)
+    setFailed(false)
+    void fetch(`${location.origin}${BASE_PATH}/provider-models?target=${target}`, {
+      signal: AbortSignal.timeout(12000),
+    })
+      .then((res) => (res.ok ? (res.json() as Promise<{ models?: unknown }>) : null))
+      .then((data) => {
+        if (!data) {
+          setFailed(true)
+          return
+        }
+        const ids = Array.isArray(data.models)
+          ? data.models.filter((m): m is string => typeof m === 'string' && m.length > 0)
+          : []
+        setModels(ids)
+        if (ids.length === 0) setFailed(true)
+      })
+      .catch(() => setFailed(true))
+      .finally(() => setLoading(false))
+  }
+  useEffect(() => {
+    const timer = setTimeout(load, 0)
+    return () => clearTimeout(timer)
+    // 仅在挂载时探测一次；切换端点/保存 key 后由用户点刷新。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target])
+  return (
+    <SelectField
+      score={score}
+      field={field}
+      value={value}
+      options={models.map((m) => ({ v: m, label: m }))}
+      placeholder={placeholder}
+      footer={() => (
+        <span style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <button
+            type="button"
+            onClick={load}
+            disabled={loading}
+            style={{
+              alignSelf: 'flex-start',
+              height: 26,
+              padding: '0 10px',
+              borderRadius: 6,
+              border: `1px solid ${t.border}`,
+              background: 'var(--dsw-alias-bg-layer-2)',
+              color: t.label,
+              cursor: loading ? 'default' : 'pointer',
+              fontSize: 12,
+              opacity: loading ? 0.6 : 1,
+            }}
+          >
+            {loading ? tr('finalModelFetching') : tr('finalModelRefresh')}
+          </button>
+          {failed ? (
+            <span style={{ fontSize: 11, lineHeight: '16px', color: t.term }}>
+              {tr('finalModelManual')}
+            </span>
+          ) : null}
+        </span>
+      )}
+    />
+  )
+}
+
+interface LlmModelListProvider {
+  id: string
+  name?: string
+  models?: Array<{ id: string; name?: string }>
+}
+
+/** 纠错模型二级选择：先 provider，再该 provider 下的模型；拉不到列表时退回文本输入。 */
+function LlmCorrectModelRows({
+  score,
+  value,
+}: {
+  score: ScopeController
+  value: Record<string, unknown>
+}): React.ReactElement {
+  const [providers, setProviders] = useState<LlmModelListProvider[] | null>(null)
+  useEffect(() => {
+    let alive = true
+    void fetch(`${location.origin}${BASE_PATH}/llm-models`, { signal: AbortSignal.timeout(12000) })
+      .then((res) => (res.ok ? (res.json() as Promise<{ providers?: unknown }>) : null))
+      .then((data) => {
+        if (!alive) return
+        const list = Array.isArray(data?.providers) ? (data.providers as LlmModelListProvider[]) : []
+        setProviders(list)
+      })
+      .catch(() => {
+        if (alive) setProviders([])
+      })
+    return () => {
+      alive = false
+    }
+  }, [])
+  const provider = typeof value.llmCorrectProvider === 'string' ? value.llmCorrectProvider : ''
+  const model = typeof value.llmCorrectModel === 'string' ? value.llmCorrectModel : ''
+  if (providers === null || providers.length === 0) {
+    return (
+      <>
+        <Row name="llmCorrectProvider" desc={tr('descLlmCorrectProvider')}>
+          <TextField score={score} field="llmCorrectProvider" value={provider} placeholder={tr('llmCorrectProviderPlaceholder')} />
+        </Row>
+        <Row name="llmCorrectModel" desc={tr('descLlmCorrectModel')}>
+          <TextField score={score} field="llmCorrectModel" value={model} placeholder={tr('llmCorrectModelPlaceholder')} />
+        </Row>
+      </>
+    )
+  }
+  const current = providers.find((p) => p.id === provider)
+  const modelList = current?.models ?? []
+  const providerOptions = providers.map((p) => ({ v: p.id, label: p.name || p.id }))
+  if (provider && !providerOptions.some((o) => o.v === provider)) {
+    providerOptions.push({ v: provider, label: provider })
+  }
+  const modelOptions = modelList.map((m) => ({ v: m.id, label: m.name || m.id }))
+  if (model && !modelOptions.some((o) => o.v === model)) {
+    modelOptions.push({ v: model, label: model })
+  }
+  return (
+    <>
+      <Row name="llmCorrectProvider" desc={tr('descLlmCorrectProvider')}>
+        <select
+          style={{ ...selectBaseStyle, cursor: 'pointer' }}
+          aria-label={tr('llmCorrectProviderLabel')}
+          value={provider}
+          onChange={(e) => {
+            const next = e.target.value
+            void Promise.all([
+              Promise.resolve(score.set('llmCorrectProvider', next)),
+              Promise.resolve(score.set('llmCorrectModel', '')),
+            ])
+          }}
+        >
+          <option value="">{tr('llmCorrectFollowDefault')}</option>
+          {providerOptions.map((o) => (
+            <option key={o.v} value={o.v}>
+              {o.label}
+            </option>
+          ))}
+        </select>
+      </Row>
+      <Row name="llmCorrectModel" desc={tr('descLlmCorrectModel')}>
+        {provider ? (
+          <select
+            style={{ ...selectBaseStyle, cursor: 'pointer' }}
+            aria-label={tr('llmCorrectModelLabel')}
+            value={model}
+            onChange={(e) => {
+              void score.set('llmCorrectModel', e.target.value)
+            }}
+          >
+            {modelOptions.length === 0 ? <option value="">{tr('llmCorrectModelPlaceholder')}</option> : null}
+            {modelOptions.map((o) => (
+              <option key={o.v} value={o.v}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span style={{ fontSize: 12, color: t.term }}>{tr('llmCorrectUseDefault')}</span>
+        )}
+      </Row>
+    </>
   )
 }
 
@@ -2239,15 +2432,14 @@ function EffectivePending({ effective, value, ready }: { effective: Record<strin
   )
 }
 
-/** 设置面板顶部分段：4 段胶囊分段栏，键盘左右键可切换。 */
-type SettingsSegment = 'input' | 'read' | 'display' | 'advanced'
+/** 设置面板顶部分段：3 段胶囊分段栏，键盘左右键可切换。 */
+type SettingsSegment = 'conversation' | 'input' | 'read'
 
 function SegmentTabs({ active, onChange }: { active: SettingsSegment; onChange: (k: SettingsSegment) => void }): React.ReactElement {
   const tabs: Array<{ k: SettingsSegment; label: string }> = [
+    { k: 'conversation', label: tr('segConversation') },
     { k: 'input', label: tr('segInput') },
     { k: 'read', label: tr('segReadAloud') },
-    { k: 'display', label: tr('segDisplay') },
-    { k: 'advanced', label: tr('segAdvanced') },
   ]
   const move = (delta: number): void => {
     const i = tabs.findIndex((tb) => tb.k === active)
@@ -2709,8 +2901,9 @@ export function VoiceSettingsCard({
     openaiApiKey: boolean
     mimoApiKey: boolean
     openaiApiKeys: Record<string, boolean>
-    fromConfig: { openaiApiKey: boolean; mimoApiKey: boolean; openaiApiKeys: Record<string, boolean> }
-}>({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } })
+    finalApiKey: boolean
+    fromConfig: { openaiApiKey: boolean; mimoApiKey: boolean; openaiApiKeys: Record<string, boolean>; finalApiKey: boolean }
+}>({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, finalApiKey: false, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, finalApiKey: false } })
   /** 只收布尔表：GET 永不回 key 明文；非对象/数组直接丢弃（防旧宿主形状漂移）。 */
   const boolMap = (v: unknown): Record<string, boolean> => {
     if (v === null || typeof v !== 'object' || Array.isArray(v)) return {}
@@ -2723,8 +2916,8 @@ export function VoiceSettingsCard({
       .then((res) =>
         res.ok
           ? (res.json() as Promise<{
-              keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean> }
-              keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean> }
+              keys?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; finalApiKey?: boolean }
+              keysFromConfig?: { openaiApiKey?: boolean; mimoApiKey?: boolean; openaiApiKeys?: Record<string, boolean>; finalApiKey?: boolean }
             }>)
           : null,
       )
@@ -2734,10 +2927,12 @@ export function VoiceSettingsCard({
             openaiApiKey: Boolean(data.keys.openaiApiKey),
             mimoApiKey: Boolean(data.keys.mimoApiKey),
             openaiApiKeys: boolMap(data.keys.openaiApiKeys),
+            finalApiKey: Boolean(data.keys.finalApiKey),
             fromConfig: {
               openaiApiKey: Boolean(data.keysFromConfig?.openaiApiKey),
               mimoApiKey: Boolean(data.keysFromConfig?.mimoApiKey),
               openaiApiKeys: boolMap(data.keysFromConfig?.openaiApiKeys),
+              finalApiKey: Boolean(data.keysFromConfig?.finalApiKey),
             },
           })
         }
@@ -2822,6 +3017,29 @@ export function VoiceSettingsCard({
     Object.hasOwn(hostPresets, curPresetId)
   const hasOpenaiOverrides = Boolean(String(value.openaiBaseUrl ?? '').trim() || String(value.openaiModel ?? '').trim())
   const showOpenaiAdv = !isKnownOpenaiPreset || openaiAdvOpen || hasOpenaiOverrides
+  const inputMode: 'streaming' | 'nonstreaming' | 'hybrid' =
+    value.finalProvider === 'streaming'
+      ? 'streaming'
+      : value.streamingDraft === false
+        ? 'nonstreaming'
+        : 'hybrid'
+  const inputModeProvider = value.finalProvider === 'openai' ? 'openai' : 'local'
+  const voiceMode: 'both' | 'input' | 'read' =
+    value.voiceMode === 'input' ? 'input' : value.voiceMode === 'read' ? 'read' : 'both'
+  const setInputMode = (mode: 'streaming' | 'nonstreaming' | 'hybrid'): void => {
+    const provider = mode === 'streaming' ? 'streaming' : inputModeProvider
+    void Promise.all([
+      Promise.resolve(scope.set('finalProvider', provider)),
+      Promise.resolve(scope.set('streamingDraft', mode !== 'nonstreaming')),
+      Promise.resolve(scope.set('senseVoice', mode !== 'streaming')),
+    ]).then(() => notifySettingsChanged('finalProvider', true))
+  }
+  const setVoiceMode = (mode: 'both' | 'input' | 'read'): void => {
+    void Promise.all([
+      Promise.resolve(scope.set('voiceMode', mode)),
+      Promise.resolve(scope.set('readAloud', mode === 'input' ? 'off' : 'voice')),
+    ]).then(() => notifySettingsChanged('voiceMode', true))
+  }
 
   if (unavailable) {
     return (
@@ -2889,9 +3107,51 @@ export function VoiceSettingsCard({
           <EffectivePending effective={runtimeBoot} value={value} ready={snap?.status === 'ready'} />
           <div style={{ marginTop: 4 }}>
             <SegmentTabs active={tab} onChange={setTab} />
-            {tab === 'input' ? (
-              <div role="tabpanel" aria-label={tr('segInput')}>
-                <GroupTitle first>{tr('secInteraction')}</GroupTitle>
+            {tab === 'conversation' ? (
+              <div role="tabpanel" aria-label={tr('segConversation')}>
+                <GroupTitle first>{tr('voiceModeLabel')}</GroupTitle>
+                <div
+                  role="radiogroup"
+                  aria-label={tr('voiceModeLabel')}
+                  style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, padding: '2px 0 6px' }}
+                >
+                  {([
+                    { v: 'both', label: tr('voiceModeBoth'), desc: tr('voiceModeBothDesc') },
+                    { v: 'input', label: tr('voiceModeInput'), desc: tr('voiceModeInputDesc') },
+                    { v: 'read', label: tr('voiceModeRead'), desc: tr('voiceModeReadDesc') },
+                  ] as const).map((o) => {
+                    const on = voiceMode === o.v
+                    return (
+                      <button
+                        key={o.v}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setVoiceMode(o.v)}
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'flex-start',
+                          gap: 4,
+                          padding: '10px 12px',
+                          borderRadius: 10,
+                          border: `1px solid ${on ? 'var(--dsw-alias-brand-primary, #2563eb)' : t.border}`,
+                          background: on
+                            ? 'color-mix(in srgb, var(--dsw-alias-brand-primary, #2563eb) 10%, var(--dsw-alias-bg-layer-2))'
+                            : 'var(--dsw-alias-bg-layer-2)',
+                          color: t.label,
+                          cursor: 'pointer',
+                          textAlign: 'left',
+                          font: 'inherit',
+                        }}
+                      >
+                        <span style={{ fontSize: 13, fontWeight: 600 }}>{o.label}</span>
+                        <span style={{ fontSize: 11.5, lineHeight: '16px', color: t.term }}>{o.desc}</span>
+                      </button>
+                    )
+                  })}
+                </div>
+                <GroupTitle>{tr('secInteraction')}</GroupTitle>
                 <Row name="mode" desc={tr('descMode')}>
                   <SegGroup
                     score={scope}
@@ -2916,7 +3176,13 @@ export function VoiceSettingsCard({
                   </span>
                 </Row>
                 <Row name="wakeWord" desc={tr('descWakeWord')}>
-                  <TextField score={scope} field="wakeWord" value={value.wakeWord ?? ''} placeholder={tr('wakePlaceholder')} />
+                  <TextField
+                    score={scope}
+                    field="wakeWord"
+                    value={value.wakeWord ?? ''}
+                    placeholder={tr('wakePlaceholder')}
+                    disabled={inputMode === 'nonstreaming'}
+                  />
                 </Row>
                 <Row name="autoSend" desc={tr('descAutoSend')}>
                   <CheckRow field="autoSend" checked={value.autoSend !== false} score={scope} />
@@ -2954,9 +3220,6 @@ export function VoiceSettingsCard({
                           : tr('bargeInInlineManual')
                         : tr('bargeInInlineDetect')}
                   </span>
-                </Row>
-                <Row name="silenceMs" desc={tr('descSilence')}>
-                  <NumberField score={scope} field="silenceMs" value={value.silenceMs ?? 1500} min={500} max={30000} step={100} />
                 </Row>
                 <GroupTitle>{tr('secShortcut')}</GroupTitle>
                 <Row name="shortcut" desc={tr('descShortcut')}>
@@ -2999,22 +3262,23 @@ export function VoiceSettingsCard({
                     {tr('shortcutReset')}
                   </button>
                 </div>
+                <GroupTitle>{tr('segDisplay')}</GroupTitle>
+                <Row name="showStatusBar" desc={tr('descShowStatusBar')}>
+                  <CheckRow field="showStatusBar" checked={value.showStatusBar !== false} score={scope} />
+                </Row>
+                <Row name="autoResume" desc={tr('descAutoResume')}>
+                  <CheckRow field="autoResume" checked={Boolean(value.autoResume)} score={scope} />
+                </Row>
+                <Row name="toolBeep" desc={tr('descToolBeep')}>
+                  <CheckRow field="toolBeep" checked={Boolean(value.toolBeep)} score={scope} />
+                </Row>
+                <Row name="idleTimeoutMinutes" desc={tr('descIdle')}>
+                  <NumberField score={scope} field="idleTimeoutMinutes" value={value.idleTimeoutMinutes ?? 5} min={-1} max={120} step={1} />
+                </Row>
               </div>
             ) : null}
             {tab === 'read' ? (
               <div role="tabpanel" aria-label={tr('segReadAloud')}>
-                <Row name="readAloud" desc={tr('descReadAloud')}>
-                  <SegGroup
-                    score={scope}
-                    field="readAloud"
-                    value={value.readAloud ?? 'voice'}
-                    options={[
-                      { v: 'voice', label: tr('readAloudVoice') },
-                      { v: 'always', label: tr('readAloudAlways') },
-                      { v: 'off', label: tr('readAloudOff') },
-                    ]}
-                  />
-                </Row>
                 <GroupTitle>{tr('secRead')}</GroupTitle>
                 <Row name="ttsEngine" desc={tr('descTtsEngine')}>
                   <SegGroup
@@ -3115,10 +3379,11 @@ export function VoiceSettingsCard({
                           />
                         </Row>
                         <Row name="openaiModel" desc={tr('descOpenaiModel')}>
-                          <TextField
+                          <ModelListField
                             score={scope}
                             field="openaiModel"
                             value={value.openaiModel}
+                            target="tts"
                             placeholder={(curPresetId && hostPresets?.[curPresetId]?.model) || 'gpt-4o-mini-tts'}
                           />
                         </Row>
@@ -3196,55 +3461,48 @@ export function VoiceSettingsCard({
                     onSwitchLocal={switchToLocalKokoro}
                   />
                 </div>
-              </div>
-            ) : null}
-            {tab === 'display' ? (
-              <div role="tabpanel" aria-label={tr('segDisplay')}>
-                <Row name="showCaptions" desc={tr('descShowCaptions')}>
-                  <CheckRow field="showCaptions" checked={value.showCaptions !== false} score={scope} />
+                <Row name="spokenFormat" desc={tr('descSpokenFormat')}>
+                  <CheckRow field="spokenFormat" checked={value.spokenFormat !== false} score={scope} />
                 </Row>
-                <Row name="captionFontSize" desc={tr('descCaptionFontSize')}>
-                  <SegGroup
-                    score={scope}
-                    field="captionFontSize"
-                    value={value.captionFontSize ?? 0}
-                    options={[
-                      { v: 0, label: tr('captionSizeS') },
-                      { v: 1, label: tr('captionSizeM') },
-                      { v: 2, label: tr('captionSizeL') },
-                      { v: 3, label: tr('captionSizeXL') },
-                    ]}
-                  />
+                <Row name="highlightEnabled" desc={tr('descHighlight')}>
+                  <CheckRow field="highlightEnabled" checked={value.highlightEnabled !== false} score={scope} />
                 </Row>
-                <Row name="captionMaxWidth" desc={tr('descCaptionMaxWidth')}>
-                  <SegGroup
-                    score={scope}
-                    field="captionMaxWidth"
-                    value={value.captionMaxWidth ?? 1}
-                    options={[
-                      { v: 0, label: tr('captionWidth50') },
-                      { v: 1, label: tr('captionWidth70') },
-                      { v: 2, label: tr('captionWidth90') },
-                    ]}
-                  />
-                </Row>
-                <Row name="showStatusBar" desc={tr('descShowStatusBar')}>
-                  <CheckRow field="showStatusBar" checked={value.showStatusBar !== false} score={scope} />
-                </Row>
-                <Row name="autoResume" desc={tr('descAutoResume')}>
-                  <CheckRow field="autoResume" checked={Boolean(value.autoResume)} score={scope} />
-                </Row>
-                <Row name="toolBeep" desc={tr('descToolBeep')}>
-                  <CheckRow field="toolBeep" checked={Boolean(value.toolBeep)} score={scope} />
-                </Row>
-                <Row name="idleTimeoutMinutes" desc={tr('descIdle')}>
-                  <NumberField score={scope} field="idleTimeoutMinutes" value={value.idleTimeoutMinutes ?? 5} min={1} max={120} step={1} />
+                <Row name="readCurrentReply" desc={tr('descReadCurrentReply')}>
+                  <CheckRow field="readCurrentReply" checked={Boolean(value.readCurrentReply)} score={scope} />
                 </Row>
               </div>
             ) : null}
-            {tab === 'advanced' ? (
-              <div role="tabpanel" aria-label={tr('segAdvanced')}>
-                <GroupTitle first>{tr('secRecognition')}</GroupTitle>
+            {tab === 'input' ? (
+              <div role="tabpanel" aria-label={tr('segInput')}>
+                <GroupTitle first>{tr('secInputModel')}</GroupTitle>
+                <Row name="inputMode" desc={tr('inputModeDesc')}>
+                  <span role="group" aria-label={tr('inputModeLabel')} style={setSeg}>
+                    {([
+                      { v: 'streaming', label: tr('inputModeStreaming') },
+                      { v: 'nonstreaming', label: tr('inputModeNonstreaming') },
+                      { v: 'hybrid', label: tr('inputModeHybrid') },
+                    ] as const).map((o) => (
+                      <button
+                        key={o.v}
+                        type="button"
+                        style={setSegBtn(inputMode === o.v)}
+                        aria-pressed={inputMode === o.v}
+                        onClick={() => setInputMode(o.v)}
+                      >
+                        {o.label}
+                      </button>
+                    ))}
+                  </span>
+                </Row>
+                <div style={{ fontSize: 11.5, lineHeight: '17px', color: t.term, padding: '0 0 4px' }}>
+                  {inputMode === 'streaming'
+                    ? tr('inputModeHintStreaming')
+                    : inputMode === 'nonstreaming'
+                      ? tr('inputModeHintNonstreaming')
+                      : tr('inputModeHintHybrid')}
+                </div>
+                <GroupTitle>{tr('secStreamingModel')}</GroupTitle>
+                {inputMode !== 'nonstreaming' ? (
                 <Row name="streamingAsrModel" desc={tr('descStreamingAsrModel')}>
                   <SegGroup
                     score={scope}
@@ -3256,37 +3514,63 @@ export function VoiceSettingsCard({
                     ]}
                   />
                 </Row>
-                <Row name="senseVoice" desc={tr('descSenseVoice')}>
-                  <CheckRow field="senseVoice" checked={value.senseVoice !== false} score={scope} />
+                ) : null}
+                {inputMode !== 'streaming' ? (
+                <>
+                <GroupTitle>{tr('secNonStreamingModel')}</GroupTitle>
+                <Row name="finalProvider" desc={tr('descFinalProvider')}>
+                  <SegGroup
+                    score={scope}
+                    field="finalProvider"
+                    value={value.finalProvider === 'openai' ? 'openai' : 'local'}
+                    options={[
+                      { v: 'local', label: tr('finalProviderLocal') },
+                      { v: 'openai', label: tr('finalProviderOpenai') },
+                    ]}
+                    onSelect={(v) => {
+                      if (v === 'local') void scope.set('senseVoice', true)
+                    }}
+                  />
                 </Row>
+                {value.finalProvider === 'openai' ? (
+                  <>
+                    <Row name="finalBaseUrl" desc={tr('descFinalBaseUrl')}>
+                      <TextField score={scope} field="finalBaseUrl" value={value.finalBaseUrl ?? ''} placeholder="https://example.com/v1" />
+                    </Row>
+                    <Row name="finalModel" desc={tr('descFinalModel')}>
+                      <ModelListField score={scope} field="finalModel" value={value.finalModel ?? ''} target="final" placeholder="sensevoice" />
+                    </Row>
+                    <Row name="finalApiKey" desc={tr('descFinalApiKey')}>
+                      <SecretField
+                        score={scope}
+                        field="finalApiKey"
+                        saved={secretKeys.finalApiKey}
+                        configOnly={secretKeys.fromConfig.finalApiKey}
+                        onChanged={refreshSecretKeys}
+                      />
+                    </Row>
+                    <Row name="finalFallbackLocal" desc={tr('descFinalFallbackLocal')}>
+                      <CheckRow field="finalFallbackLocal" checked={value.finalFallbackLocal !== false} score={scope} />
+                    </Row>
+                  </>
+                ) : null}
+                </>
+                ) : null}
+                <GroupTitle>{tr('secVad')}</GroupTitle>
+                <Row name="silenceMs" desc={tr('descSilence')}>
+                  <NumberField score={scope} field="silenceMs" value={value.silenceMs ?? 1500} min={500} max={30000} step={100} />
+                </Row>
+                <GroupTitle>{tr('segTuning')}</GroupTitle>
                 <Row name="senseITN" desc={tr('descSenseITN')}>
                   <CheckRow field="senseITN" checked={value.senseITN !== false} score={scope} />
                 </Row>
                 <Row name="noiseSuppression" desc={tr('descNoiseSuppression')}>
                   <CheckRow field="noiseSuppression" checked={value.noiseSuppression !== false} score={scope} />
                 </Row>
-                <Row name="spokenFormat" desc={tr('descSpokenFormat')}>
-                  <CheckRow field="spokenFormat" checked={value.spokenFormat !== false} score={scope} />
-                </Row>
                 <Row name="llmCorrect" desc={tr('descLlmCorrect')}>
                   <CheckRow field="llmCorrect" checked={value.llmCorrect === true} score={scope} />
                 </Row>
-                <Row name="llmCorrectProvider" desc={tr('descLlmCorrectProvider')}>
-                  <TextField
-                    score={scope}
-                    field="llmCorrectProvider"
-                    value={value.llmCorrectProvider ?? ''}
-                    placeholder={tr('llmCorrectProviderPlaceholder')}
-                  />
-                </Row>
-                <Row name="llmCorrectModel" desc={tr('descLlmCorrectModel')}>
-                  <TextField
-                    score={scope}
-                    field="llmCorrectModel"
-                    value={value.llmCorrectModel ?? ''}
-                    placeholder={tr('llmCorrectModelPlaceholder')}
-                  />
-                </Row>
+                <LlmCorrectModelRows score={scope} value={value} />
                 <Row name="llmCorrectReasoningEffort" desc={tr('descLlmCorrectReasoningEffort')}>
                   <TextField
                     score={scope}

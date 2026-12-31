@@ -96,13 +96,14 @@ dsh plugin --profile web add .
 | `bargeInMode` | `detect` | 打断方式：`detect` 自动探测原生回声消除（未生效时朗读期自动切为长按打断）/ `auto` 强制开口即打断（耳机推荐）/ `manual` 手动长按麦克风或 `Ctrl` 打断（外放推荐） |
 | `echoGateDb` | `6` | 无原生回声消除时的回声门控阈值（`3`–`12` dB）；原生回声消除生效时不参与门控 |
 | `silenceMs` | `1500` | 判定一句话说完的静音停顿毫秒数（`500`–`30000`） |
-| `idleTimeoutMinutes` | `5` | 无活动自动退出语音模式的分钟数（`1`–`120`；朗读与回合运行计为活动，硬上限 2 小时） |
+| `idleTimeoutMinutes` | `5` | 无活动自动退出语音模式的分钟数（`-1`–`120`；`-1` = 不自动退出；朗读与回合运行计为活动，硬上限 2 小时） |
 | `modelHost` | 空（官方源） | 模型下载源覆盖（中国大陆网络可填 `https://hf-mirror.com`）；下次下载即生效 |
 | `autoSend` | `true` | 停顿或按住说话松手后发送。关闭后保留草稿。持续聆听时仍可在说话中按住并松开 `Ctrl` 明确发送。即时生效。 |
 | `autoResume` | `false` | 切换回上次语音会话时自动恢复进入语音模式（默认关） |
 | `mode` | `toggle` | 交互模式：`toggle` 持续聆听 / `hold` 按住说话、松开发送 / `once` 说完一句、回复播完自动退出；**即时生效** |
+| `voiceMode` | `both` | 语音对话模式：`both` 输入+朗读 / `input` 仅语音输入 / `read` 仅朗读；**即时生效** |
 | `readAloud` | `voice` | 朗读范围：`voice` 仅语音模式下的回复 / `always` 当前可见会话的所有回复（含打字发送）/ `off` 不朗读；**即时生效** |
-| `showStatusBar` | `true` | 输入框上方的语音状态条开关；关闭后状态收拢到麦克风按钮旁；**即时生效** |
+| `showStatusBar` | `true` | 输入框旁的语音状态浮窗开关；点开看详情与快捷操作；关闭后状态收拢到麦克风按钮旁；**即时生效** |
 | `showCaptions` | `true` | 朗读期间右下角实时字幕浮层开关；**即时生效** |
 | `shortcut` | `Ctrl+Shift+V` | 进入 / 退出语音模式的全局快捷键（修饰键 + 字母/数字/Enter/Space/Tab，支持面板「录制」，留空停用）；**即时生效** |
 | `composerShortcut` | `Alt+Enter` | 光标在聊天输入框内时的切换快捷键（macOS 为 `Option+Return`，不插入换行，留空停用）；**即时生效** |
@@ -111,6 +112,14 @@ dsh plugin --profile web add .
 | `spokenFormat` | `true` | 仅为当前活跃语音会话注入「口语化短句、不输出 Markdown 排版符号」提示词；**即时生效** |
 | `senseVoice` | `true` | 定稿是否使用 SenseVoice 重译补标点与逆文本归一化（关闭可省约 228MB 模型下载，仅跑流式识别） |
 | `senseITN` | `true` | SenseVoice 逆文本归一化开关（将口语数字、日期、金额转为规范书面格式） |
+| `streamingDraft` | `true` | 是否显示流式草稿；`false` 时识别过程中不出文字（非流式定稿） |
+| `finalProvider` | `local` | 非流式定稿来源：`streaming` 流式结果直接定稿 / `local` 本地 SenseVoice / `openai` OpenAI 兼容接口 |
+| `finalBaseUrl` | 空 | OpenAI 兼容非流式转写接口地址（与朗读配置分开） |
+| `finalModel` | `sensevoice` | OpenAI 兼容非流式转写模型名；可从接口模型列表选择 |
+| `finalApiKey` | 空 | 非流式转写接口密钥（只存主机侧，接口不回传明文） |
+| `finalFallbackLocal` | `true` | OpenAI 非流式转写失败时回退本地 SenseVoice |
+| `highlightEnabled` | `true` | 朗读时在助手回复正文中高亮当前句（不改正文 DOM；跟随 DSH 浅/深色主题） |
+| `readCurrentReply` | `false` | 进入纯朗读模式时先读当前最后一条已完成的回复 |
 | `streamingAsrModel` | `zh` | 流式识别语言（实时字幕、唤醒词与短应答让位用，也用于关闭 SenseVoice 后的回退定稿）：`zh` 中文（默认）/ `en` English（约 71MB；未下载时首次英文识别自动下载；字幕约每 1.3 秒刷新一次）。不影响 SenseVoice 定稿（仍自动识别语言）；中英混说请选主要语言；**英文模型就绪后的下次识别生效** |
 | `openaiPreset` | 空（手动） | 在线 TTS 预设：`siliconflow-cosyvoice2` / `siliconflow-fish` / `openrouter-openai` / `openai-official` / `groq-playai` / `selfhosted-kokoro` / `selfhosted-vllm`（或 `custom` 自定义）；**即时生效** |
 | `openaiBaseUrl` | 空（跟随预设/配置） | 在线 TTS 接口地址覆盖（优先级：设置面板 > 内置预设 > 宿主配置文件）；**即时生效** |
@@ -242,10 +251,13 @@ dsh plugin --profile web add .
 | `POST /voice-mode/toggle` | 进入或退出语音模式（校验会话存在性与单活所有权） |
 | `POST /voice-mode/asr` | 上传 `16kHz` 单声道 `Float32` 增量 PCM 音频，返回流式识别、定稿或打断检测结果 |
 | `POST /voice-mode/cancel` | 作废当前会话朗读队列并按需取消运行中回合 |
+| `POST /voice-mode/speak` | 纯朗读模式：把当前助手回复文本按句送入朗读队列（仅活跃语音会话） |
 | `POST /voice-mode/preview` | 独立音色试听合成接口（不影响会话朗读队列） |
 | `POST /voice-mode/correct` | 发送前轻量大模型文本纠错接口（失败或超时自动回退原文） |
 | `GET /voice-mode/config` | 客户端启动运行参数快照 |
 | `GET /voice-mode/voices` | 获取当前可用音色目录 |
+| `GET /voice-mode/provider-models` | 用宿主已保存的密钥查询 OpenAI 兼容模型列表（设置卡片用） |
+| `GET /voice-mode/llm-models` | 查询 DSH 当前 LLM provider 及其模型列表（纠错模型选择用） |
 
 ---
 

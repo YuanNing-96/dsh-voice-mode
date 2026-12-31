@@ -14,6 +14,8 @@ export type HostErrorCode =
   | 'unknown_session'
   | 'forbidden'
   | 'bad_request'
+  | 'not_configured'
+  | 'models_failed'
   | 'method_not_allowed'
   | 'engine_not_active'
   | 'model_download_failed'
@@ -35,6 +37,8 @@ export const ERROR_I18N_KEY: Readonly<Record<HostErrorCode, TKey>> = {
   unknown_session: 'errUnknownSession',
   forbidden: 'errForbidden',
   bad_request: 'errBadRequest',
+  not_configured: 'errNotConfigured',
+  models_failed: 'errModelsFailed',
   method_not_allowed: 'errMethodNotAllowed',
   engine_not_active: 'errEngineNotActive',
   model_download_failed: 'errModelDownload',

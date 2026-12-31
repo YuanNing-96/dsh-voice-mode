@@ -1,4 +1,4 @@
-globalThis.__DSHVM_BUILD_TAG__ = "f8dd7bb";
+globalThis.__DSHVM_BUILD_TAG__ = "unknown";
 window.__ModuleLoader__.load({ id: "dsh-voice-mode", factory: (require) => {
 var module = { exports: {} }; var exports = module.exports;
 "use strict";
@@ -36,6 +36,7 @@ __export(client_exports, {
   MicButton: () => MicButton,
   VoiceOverlay: () => VoiceOverlay,
   VoiceStatusBar: () => VoiceStatusBar,
+  VoiceStatusPill: () => VoiceStatusPill,
   apply: () => apply,
   inject: () => inject
 });
@@ -2394,6 +2395,8 @@ var ERROR_I18N_KEY = {
   unknown_session: "errUnknownSession",
   forbidden: "errForbidden",
   bad_request: "errBadRequest",
+  not_configured: "errNotConfigured",
+  models_failed: "errModelsFailed",
   method_not_allowed: "errMethodNotAllowed",
   engine_not_active: "errEngineNotActive",
   model_download_failed: "errModelDownload",
@@ -2614,9 +2617,9 @@ var zh = {
   voiceDefaultOption: "\u9ED8\u8BA4\uFF08{name}\uFF09",
   voiceCurrentOption: "\u5F53\u524D\u503C\uFF08{name}\uFF09",
   segInput: "\u8BED\u97F3\u8F93\u5165",
+  segConversation: "\u8BED\u97F3\u5BF9\u8BDD",
   segReadAloud: "\u6717\u8BFB",
   segDisplay: "\u663E\u793A\u4E0E\u4EA4\u4E92",
-  segAdvanced: "\u9AD8\u7EA7",
   segListLabel: "\u8BBE\u7F6E\u5206\u6BB5",
   segTuning: "\u8C03\u97F3\u4E0E\u6392\u969C",
   segReplacements: "\u7EA0\u9519\u8BCD\u8868",
@@ -2664,7 +2667,7 @@ var zh = {
   unitMin: "\u5206\u949F",
   unitDb: "\u5206\u8D1D",
   descSilence: "\u8BF4\u5B8C\u6574\u4E00\u53E5\u7684\u9759\u97F3\u505C\u987F\u6BEB\u79D2\u6570\uFF08\u9ED8\u8BA4 1500 \u6BEB\u79D2\uFF0C\u7ED9\u601D\u8003\u505C\u987F\u7559\u7A7A\u95F4\uFF1B\u81F3\u5C11 250ms \u8BED\u97F3\u624D\u5224\u53E5\uFF0C\u9632\u77ED\u4FC3\u566A\u58F0\u8BEF\u89E6\u53D1\uFF09",
-  descIdle: "\u65E0\u6D3B\u52A8\u81EA\u52A8\u9000\u51FA\u8BED\u97F3\u6A21\u5F0F\u7684\u5206\u949F\u6570\uFF08\u9ED8\u8BA4 5\uFF1B\u9000\u51FA\u524D 30 \u79D2\u4F1A\u6709\u5012\u6570\u9884\u8B66\uFF09",
+  descIdle: "\u65E0\u6D3B\u52A8\u81EA\u52A8\u9000\u51FA\u8BED\u97F3\u6A21\u5F0F\u7684\u5206\u949F\u6570\uFF08\u9ED8\u8BA4 5\uFF1B\u9000\u51FA\u524D 30 \u79D2\u4F1A\u6709\u5012\u6570\u9884\u8B66\uFF1B\u8BBE\u4E3A -1 \u8868\u793A\u4E0D\u81EA\u52A8\u9000\u51FA\uFF09",
   descModelHost: "ASR \u6A21\u578B\u4E0B\u8F7D\u6E90\uFF08\u5B98\u65B9\u6E90 / \u56FD\u5185\u955C\u50CF\uFF0C\u6216\u9009\u300C\u81EA\u5B9A\u4E49\u300D\u586B\u4EFB\u610F\u955C\u50CF\uFF09",
   descAutoSend: "\u5F00\u542F\u540E\uFF0C\u505C\u987F\u6216\u6309\u4F4F\u8BF4\u8BDD\u540E\u677E\u624B\u4F1A\u53D1\u9001\u3002\u5173\u95ED\u540E\u53EA\u5199\u8349\u7A3F\u3002\u6301\u7EED\u8046\u542C\u6A21\u5F0F\u4E0B\uFF0C\u8BF4\u8BDD\u8FC7\u7A0B\u4E2D\u6309\u4F4F Ctrl \u53EF\u7ACB\u5373\u53D1\u9001\u3002",
   // 批 7N 重做 5/5：明确「开启后下次进入语音会话即生效」——消除「点完为何不立即恢复」的预期差。
@@ -2672,11 +2675,38 @@ var zh = {
   descSpokenFormat: "\u8BED\u97F3\u4F1A\u8BDD\u6CE8\u5165\u53E3\u8BED\u5316\u63D0\u793A\u8BCD\uFF08\u56DE\u590D\u53E3\u8BED\u5316\u3001\u77ED\u53E5\u3001\u4E0D\u7528 Markdown \u6392\u7248\u7B26\u53F7\uFF0C\u6717\u8BFB\u66F4\u987A\u66F4\u5FEB\uFF1B\u9ED8\u8BA4\u5F00\uFF0C\u6539\u52A8\u5373\u65F6\u751F\u6548\uFF09",
   descSenseVoice: "\u8BC6\u522B\u6A21\u5F0F\uFF1A\u5F00 = \u51C6\u786E\u6A21\u5F0F\uFF08SenseVoice \u5B9A\u7A3F\uFF0C\u5E26\u6807\u70B9+\u6570\u5B57\u5F52\u4E00\u5316\uFF0C\u957F\u53E5\u5728 CPU \u4E0A\u53EF\u80FD\u7B49\u6570\u79D2\uFF09\uFF1B\u5173 = \u5FEB\u901F\u6A21\u5F0F\uFF08\u6D41\u5F0F\u7ED3\u679C\u76F4\u63A5\u5B9A\u7A3F\uFF0C\u4E0D\u7B49 228MB \u91CD\u8BD1\u6A21\u578B\uFF0C\u51C6\u786E\u5EA6\u7565\u964D\uFF09\u3002\u5173\u95ED\u540E\u82E5\u8981\u8BF4\u82F1\u6587\uFF0C\u8BF7\u5148\u628A\u300C\u6D41\u5F0F\u8BC6\u522B\u8BED\u8A00\u300D\u8BBE\u4E3A English\uFF0C\u5426\u5219\u5B9A\u7A3F\u4E5F\u4F1A\u6CBF\u7528\u4E2D\u6587\u6D41\u5F0F\u6A21\u578B",
   descStreamingAsrModel: "\u5B9E\u65F6\u5B57\u5E55\u3001\u5524\u9192\u8BCD\u4E0E\u77ED\u5E94\u7B54\u8BA9\u4F4D\u4F7F\u7528\u7684\u8BC6\u522B\u8BED\u8A00\u3002\u4E2D\u6587\uFF08\u9ED8\u8BA4\uFF09/ English\uFF08\u7EA6 71MB\uFF1B\u672A\u4E0B\u8F7D\u65F6\u9996\u6B21\u82F1\u6587\u8BC6\u522B\u4F1A\u81EA\u52A8\u4E0B\u8F7D\uFF1B\u5B57\u5E55\u7EA6\u6BCF 1.3 \u79D2\u5237\u65B0\u4E00\u6B21\uFF09\u3002\u53EA\u5F71\u54CD\u6D41\u5F0F\u9636\u6BB5\uFF1ASenseVoice \u5B9A\u7A3F\u4ECD\u81EA\u52A8\u8BC6\u522B\u8BED\u8A00\uFF1B\u5173\u95ED SenseVoice \u65F6\u5B9A\u7A3F\u4E5F\u4F7F\u7528\u8FD9\u91CC\u7684\u6A21\u578B\u3002\u4E2D\u82F1\u6DF7\u8BF4\u8BF7\u9009\u4E3B\u8981\u8BED\u8A00\uFF1B\u82F1\u6587\u9996\u6B21\u4E0B\u8F7D\u5B8C\u6210\u540E\u4ECE\u4E0B\u6B21\u8BC6\u522B\u751F\u6548\uFF08\u5F53\u524D\u8FD9\u53E5\u8BF4\u5B8C\u540E\u5207\u6362\uFF09\u3002",
+  descReadAloud: "\u8BED\u97F3\u6A21\u5F0F=\u53EA\u5728\u8BED\u97F3\u6A21\u5F0F\u91CC\u6717\u8BFB\uFF08\u9ED8\u8BA4\uFF09\uFF1B\u603B\u662F=\u5F53\u524D\u4F1A\u8BDD\u7684\u6BCF\u6761\u56DE\u590D\u90FD\u6717\u8BFB\uFF08\u542B\u6253\u5B57\u53D1\u9001\u7684\uFF09\uFF1B\u5173\u95ED=\u4ECE\u4E0D\u6717\u8BFB",
+  descShowCaptions: "\u6717\u8BFB\u65F6\u5728\u53F3\u4E0B\u89D2\u663E\u793A\u5F53\u524D\u53E5\u5B50\u7684\u5B57\u5E55\u6D6E\u5C42",
+  descCaptionFontSize: "\u6D6E\u5C42\u5B57\u5E55\u5B57\u53F7\u6863\u4F4D\uFF08\u5C0F 12 / \u6807\u51C6 14 / \u5927 18 / \u7279\u5927 24 px\uFF1B\u9ED8\u8BA4\u5C0F\u4E0E\u73B0\u72B6\u5B57\u8282\u7B49\u4EF7\uFF09",
+  descCaptionMaxWidth: "\u6D6E\u5C42\u5B57\u5E55\u5BBD\u5EA6\u6863\u4F4D\uFF0850vw / 70vw / 90vw\uFF1B\u9ED8\u8BA4 70vw\uFF1B24px \u591A\u884C\u65F6\u53D7 30vh \u9AD8\u5EA6\u7EA6\u675F\u4E0D\u76D6\u8F93\u5165\u6846\uFF09",
+  descFinalProvider: "\u975E\u6D41\u5F0F\u5B9A\u7A3F\u4F7F\u7528\u7684\u6A21\u578B\uFF1A\u672C\u5730 SenseVoice\uFF0C\u6216 OpenAI \u517C\u5BB9\u63A5\u53E3\u3002",
+  descFinalBaseUrl: "OpenAI \u517C\u5BB9\u8F6C\u5199\u63A5\u53E3\u5730\u5740\uFF0C\u4F8B\u5982 https://example.com/v1\u3002",
+  descFinalModel: "\u975E\u6D41\u5F0F\u8F6C\u5199\u6A21\u578B\u540D\uFF1B\u53EF\u4ECE\u6A21\u578B\u5217\u8868\u9009\u62E9\uFF0C\u83B7\u53D6\u4E0D\u5230\u65F6\u624B\u52A8\u586B\u5199\u3002",
+  descFinalApiKey: "\u53EA\u4FDD\u5B58\u5728\u672C\u673A\u8BBE\u7F6E\u6587\u4EF6\uFF0C\u754C\u9762\u4E0D\u663E\u793A\u660E\u6587\u3002",
+  descFinalFallbackLocal: "\u63A5\u53E3\u4E0D\u53EF\u8FBE\u3001\u8D85\u65F6\u6216\u8FD4\u56DE\u7A7A\u7ED3\u679C\u65F6\uFF0C\u6539\u7528\u672C\u5730\u975E\u6D41\u5F0F\u6A21\u578B\u3002",
+  descStreamingDraft: "\u662F\u5426\u663E\u793A\u6D41\u5F0F\u8349\u7A3F\uFF1B\u5173\u95ED\u540E\u53EA\u663E\u793A\u6700\u7EC8\u6587\u5B57\u3002",
+  descHighlight: "\u6717\u8BFB\u65F6\u5728\u5F53\u524D\u52A9\u624B\u56DE\u590D\u7684\u6B63\u6587\u4E2D\u9AD8\u4EAE\u6B63\u5728\u6717\u8BFB\u7684\u53E5\u5B50\u3002\u9AD8\u4EAE\u989C\u8272\u8DDF\u968F DSH \u6D45\u8272 / \u6DF1\u8272\u4E3B\u9898\uFF1B\u6D4F\u89C8\u5668\u4E0D\u652F\u6301\u65F6\u4E0D\u9AD8\u4EAE\u3002",
+  descReadCurrentReply: "\u8FDB\u5165\u7EAF\u6717\u8BFB\u6A21\u5F0F\u65F6\uFF0C\u6717\u8BFB\u5F53\u524D\u6700\u540E\u4E00\u6761\u5DF2\u5B8C\u6210\u7684\u52A9\u624B\u56DE\u590D\u3002",
+  secInputModel: "\u8F93\u5165\u6A21\u578B",
+  secStreamingModel: "\u6D41\u5F0F\u6A21\u578B",
+  secNonStreamingModel: "\u975E\u6D41\u5F0F\u6A21\u578B",
+  secVad: "VAD \u4E0E\u5207\u53E5",
+  inputModeLabel: "\u8BC6\u522B\u65B9\u5F0F",
+  inputModeDesc: "\u9009\u62E9\u7528\u54EA\u79CD\u65B9\u5F0F\u5F97\u5230\u6587\u5B57\u3002",
+  inputModeStreaming: "\u6D41\u5F0F\u5B9A\u7A3F",
+  inputModeNonstreaming: "\u975E\u6D41\u5F0F\u5B9A\u7A3F",
+  inputModeHybrid: "\u6D41\u5F0F\u8349\u7A3F + \u975E\u6D41\u5F0F\u5B9A\u7A3F",
+  inputModeHintStreaming: "\u8FB9\u8BF4\u8FB9\u51FA\u5B57\uFF0C\u6D41\u5F0F\u7ED3\u679C\u76F4\u63A5\u4F5C\u4E3A\u5B9A\u7A3F\u3002",
+  inputModeHintNonstreaming: "\u8BF4\u5B8C\u540E\u7531\u975E\u6D41\u5F0F\u6A21\u578B\u51FA\u5B9A\u7A3F\uFF0C\u8FC7\u7A0B\u4E2D\u4E0D\u51FA\u8349\u7A3F\u3002",
+  inputModeHintHybrid: "\u8FB9\u8BF4\u8FB9\u51FA\u8349\u7A3F\uFF0C\u8BF4\u5B8C\u540E\u975E\u6D41\u5F0F\u6A21\u578B\u91CD\u65B0\u5B9A\u7A3F\u3002",
+  finalProviderLocal: "\u672C\u5730\u6A21\u578B",
+  finalProviderOpenai: "OpenAI \u517C\u5BB9\u63A5\u53E3",
+  finalModelRefresh: "\u5237\u65B0\u5217\u8868",
+  finalModelFetching: "\u83B7\u53D6\u4E2D\u2026",
+  finalModelManual: "\u83B7\u53D6\u5931\u8D25\uFF0C\u8BF7\u624B\u52A8\u586B\u5199\u6A21\u578B\u540D",
   recognizingSec: "\u8BC6\u522B\u4E2D\u2026 {sec}s",
   descToolBeep: '\u5DE5\u5177\u8C03\u7528\u63D0\u793A\u97F3\uFF08\u9ED8\u8BA4\u5173\uFF09\uFF1AAI \u601D\u8003/\u8C03\u7528\u5DE5\u5177\u65F6"\u6EF4"\u4E00\u58F0\uFF1B\u5ACC\u5435\u5C31\u4FDD\u6301\u5173\u95ED',
   descSenseITN: "SenseVoice \u6570\u5B57/\u65E5\u671F/\u683C\u5F0F\u89C4\u8303\u5316\uFF08\u9ED8\u8BA4\u5F00\uFF1B\u5173\u95ED\u540E\u8F93\u51FA\u66F4\u63A5\u8FD1\u53E3\u8BED\u539F\u6587\uFF09",
-  descCaptionFontSize: "\u6D6E\u5C42\u5B57\u5E55\u5B57\u53F7\u6863\u4F4D\uFF08\u5C0F 12 / \u6807\u51C6 14 / \u5927 18 / \u7279\u5927 24 px\uFF1B\u9ED8\u8BA4\u5C0F\u4E0E\u73B0\u72B6\u5B57\u8282\u7B49\u4EF7\uFF09",
-  descCaptionMaxWidth: "\u6D6E\u5C42\u5B57\u5E55\u5BBD\u5EA6\u6863\u4F4D\uFF0850vw / 70vw / 90vw\uFF1B\u9ED8\u8BA4 70vw\uFF1B24px \u591A\u884C\u65F6\u53D7 30vh \u9AD8\u5EA6\u7EA6\u675F\u4E0D\u76D6\u8F93\u5165\u6846\uFF09",
   captionSizeS: "\u5C0F",
   captionSizeM: "\u6807\u51C6",
   captionSizeL: "\u5927",
@@ -2724,20 +2754,16 @@ var zh = {
   descNoiseSuppression: "\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F\u65F6\u5411\u6D4F\u89C8\u5668\u8BF7\u6C42\u566A\u58F0\u6291\u5236\uFF08\u9ED8\u8BA4\u5F00\u542F\uFF1B\u9AD8\u5E95\u566A\u73AF\u5883\u5B9E\u6D4B\u53EF\u628A\u5E95\u566A\u964D\u4F4E\u4E00\u4E2A\u6570\u91CF\u7EA7\uFF09\u3002\u5F00\u542F\u4F1A\u6539\u53D8\u91C7\u96C6\u94FE\u8DEF\u7EBF\u6027\u56DE\u58F0\u8DEF\u5F84\uFF1B\u5916\u653E/\u81EA\u7814 AEC \u73AF\u5883\u5982\u51FA\u73B0\u81EA\u6253\u65AD\u6216\u56DE\u58F0\u95EE\u9898\u8BF7\u5173\u95ED\u3002\u4E0B\u6B21\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F\u751F\u6548",
   descYieldMs: "\u8BA9\u4F4D\u8BED\u4E49\u89E6\u53D1\u540E\u7B49\u5F85\u65F6\u957F\uFF08\u6BEB\u79D2\uFF0C500-3000\uFF0C\u9ED8\u8BA4 1500\uFF1B\u7A97\u53E3\u5185\u7528\u6237\u771F\u8981\u8BF4\u5219\u539F hardBreak \u63A5\u7BA1\uFF0C\u7A97\u53E3\u5230\u70B9\u81EA\u52A8\u6062\u590D\u64AD\u653E\uFF09\u3002\u4EC5\u300C\u6309\u4F4F\u8BF4\u8BDD\u300D\u6A21\u5F0F\u64AD\u653E\u671F\u53EF\u89E6\u53D1",
   descMode: "\u4EA4\u4E92\u6A21\u5F0F\uFF08toggle \u6301\u7EED\u8046\u542C+\u9759\u97F3\u65AD\u53E5 / hold \u6309\u4F4F\u8BF4\u8BDD / once \u8BF4\u5B8C\u4E00\u6BB5\u3001\u7B49\u56DE\u590D\u6717\u8BFB\u5B8C\u518D\u81EA\u52A8\u9000\u51FA\uFF09",
+  descVoiceMode: "\u8FDB\u5165\u8BED\u97F3\u5BF9\u8BDD\u540E\u505A\u4EC0\u4E48\uFF1A\u8F93\u5165+\u6717\u8BFB\u3001\u4EC5\u8BED\u97F3\u8F93\u5165\u6216\u4EC5\u6717\u8BFB\u3002",
   modeToggle: "\u6301\u7EED\u8046\u542C",
   modeHold: "\u6309\u4F4F\u8BF4\u8BDD",
   modeOnce: "\u8BF4\u5B8C\u5C31\u5173",
   stopReading: "\u505C\u6B62\u6717\u8BFB",
-  readAloudLabel: "\u6717\u8BFB\u56DE\u590D",
-  readAloudVoice: "\u8BED\u97F3\u6A21\u5F0F",
-  readAloudAlways: "\u603B\u662F",
-  readAloudOff: "\u5173\u95ED",
-  descReadAloud: "\u8BED\u97F3\u6A21\u5F0F=\u53EA\u5728\u8BED\u97F3\u6A21\u5F0F\u91CC\u6717\u8BFB\uFF08\u9ED8\u8BA4\uFF09\uFF1B\u603B\u662F=\u5F53\u524D\u4F1A\u8BDD\u7684\u6BCF\u6761\u56DE\u590D\u90FD\u6717\u8BFB\uFF08\u542B\u6253\u5B57\u53D1\u9001\u7684\uFF09\uFF1B\u5173\u95ED=\u4ECE\u4E0D\u6717\u8BFB",
-  showCaptionsLabel: "\u5B57\u5E55\u6D6E\u5C42",
-  descShowCaptions: "\u6717\u8BFB\u65F6\u5728\u53F3\u4E0B\u89D2\u663E\u793A\u5F53\u524D\u53E5\u5B50\u7684\u5B57\u5E55\u6D6E\u5C42",
-  showStatusBarLabel: "\u72B6\u6001\u6761",
-  descShowStatusBar: "\u5728\u8F93\u5165\u6846\u4E0A\u65B9\u663E\u793A\u8BED\u97F3\u72B6\u6001\u6761\uFF08\u6CE2\u5F62\u3001\u8BC6\u522B\u6587\u5B57\u3001\u8BA1\u65F6\u3001\u63D0\u793A\u3001\u9000\u51FA\uFF09\uFF1B\u5173\u95ED\u540E\u72B6\u6001\u53EA\u5728\u9EA6\u514B\u98CE\u6309\u94AE\u4E0A\u663E\u793A",
-  descWakeWord: "\u5524\u9192\u8BCD\uFF08\u9ED8\u8BA4\u5173\uFF1B\u5982\u300C\u4F60\u597D\u5C0FD\u300D\uFF09\uFF1A\u8BF4\u51FA\u8BCD\u5934\u624D\u8FDB\u5165\u8BC6\u522B\uFF0C\u907F\u514D\u8BEF\u89E6\u3002\u53EF\u4E0E\u547D\u4EE4\u8FDE\u8BF4\uFF08\u300C\u4F60\u597D\u5C0FD\uFF0C\u5E2E\u6211\u67E5\u5929\u6C14\u300D\u2014\u2014\u8BCD\u5934\u4F1A\u81EA\u52A8\u5265\u6389\u3001\u4E0D\u8FDB\u6D88\u606F\uFF09\uFF1B\u6BCF\u53E5\u65AD\u53E5\u6216\u6253\u65AD\u540E\u9700\u91CD\u8BF4\uFF1B\u4EC5\u6301\u7EED\u8046\u542C/\u8BF4\u5B8C\u5C31\u5173\u6A21\u5F0F\u751F\u6548\uFF08\u6309\u4F4F\u8BF4\u8BDD hold \u6A21\u5F0F\u4E0B\u4E0D\u751F\u6548\uFF1Bmanual \u624B\u52A8\u6253\u65AD\u6216 detect \u56DE\u843D manual \u65F6\uFF0C\u7A7A\u95F2\u671F\u5524\u9192\u8BCD\u7167\u5E38\u751F\u6548\uFF0C\u6717\u8BFB\u671F\u6309\u4F4F\u9EA6\u514B\u98CE/Ctrl \u6253\u65AD\uFF09\u3002\u5339\u914D\u5E26\u5BB9\u9519\uFF08\u540C\u97F3\u5B57 / \u524D\u5BFC\u8BED\u6C14\u8BCD\uFF09\uFF0C\u5EFA\u8BAE 3-4 \u5B57\uFF1B\u975E\u4E13\u7528 KWS \u5F15\u64CE\uFF0C\u5608\u6742\u73AF\u5883\u53EF\u80FD\u5EF6\u8FDF\u6216\u8BEF\u6FC0\u6D3B",
+  showStatusBarLabel: "\u72B6\u6001\u6D6E\u7A97",
+  statusPillHint: "\u5C55\u5F00\u72B6\u6001\u8BE6\u60C5",
+  statusPillDetail: "\u72B6\u6001\u8BE6\u60C5",
+  descShowStatusBar: "\u5728\u8F93\u5165\u6846\u65C1\u663E\u793A\u8BED\u97F3\u72B6\u6001\u6D6E\u7A97\uFF1B\u70B9\u5F00\u53EF\u770B\u8BE6\u60C5\u548C\u5FEB\u6377\u64CD\u4F5C\u3002\u5173\u95ED\u540E\u72B6\u6001\u53EA\u663E\u793A\u5728\u8BED\u97F3\u6309\u94AE\u4E0A",
+  descWakeWord: "\u5524\u9192\u8BCD\uFF08\u9ED8\u8BA4\u5173\uFF1B\u5982\u300C\u4F60\u597D\u5C0FD\u300D\uFF09\uFF1A\u8BF4\u51FA\u8BCD\u5934\u624D\u8FDB\u5165\u8BC6\u522B\uFF0C\u907F\u514D\u8BEF\u89E6\u3002\u53EF\u4E0E\u547D\u4EE4\u8FDE\u8BF4\uFF08\u300C\u4F60\u597D\u5C0FD\uFF0C\u5E2E\u6211\u67E5\u5929\u6C14\u300D\u2014\u2014\u8BCD\u5934\u4F1A\u81EA\u52A8\u5265\u6389\u3001\u4E0D\u8FDB\u6D88\u606F\uFF09\uFF1B\u6BCF\u53E5\u65AD\u53E5\u6216\u6253\u65AD\u540E\u9700\u91CD\u8BF4\uFF1B\u4EC5\u6301\u7EED\u8046\u542C/\u8BF4\u5B8C\u5C31\u5173\u6A21\u5F0F\u751F\u6548\uFF08\u6309\u4F4F\u8BF4\u8BDD hold \u6A21\u5F0F\u4E0B\u4E0D\u751F\u6548\uFF1Bmanual \u624B\u52A8\u6253\u65AD\u6216 detect \u56DE\u843D manual \u65F6\uFF0C\u7A7A\u95F2\u671F\u5524\u9192\u8BCD\u7167\u5E38\u751F\u6548\uFF0C\u6717\u8BFB\u671F\u6309\u4F4F\u9EA6\u514B\u98CE/Ctrl \u6253\u65AD\uFF09\u3002\u5339\u914D\u5E26\u5BB9\u9519\uFF08\u540C\u97F3\u5B57 / \u524D\u5BFC\u8BED\u6C14\u8BCD\uFF09\uFF0C\u5EFA\u8BAE 3-4 \u5B57\uFF1B\u975E\u4E13\u7528 KWS \u5F15\u64CE\uFF0C\u5608\u6742\u73AF\u5883\u53EF\u80FD\u5EF6\u8FDF\u6216\u8BEF\u6FC0\u6D3B\u3002\u4E0D\u652F\u6301\u201C\u975E\u6D41\u5F0F\u5B9A\u7A3F\u201D\u6A21\u5F0F",
   wakePlaceholder: "\u5982\uFF1A\u4F60\u597D\u5C0FD",
   settingsCardDesc: "\u672C\u5730\u8BC6\u522B\u3001\u9010\u53E5\u6717\u8BFB\u3001\u5F00\u53E3\u5373\u53EF\u6253\u65AD\uFF1B\u56DB\u6BB5\u8BBE\u7F6E\uFF0C\u6539\u5B8C\u81EA\u52A8\u4FDD\u5B58\u3002",
   settingsEffectiveNote: "\u751F\u6548\u65F6\u673A\u5206\u56DB\u6863\uFF1A\u2460 \u5373\u65F6\u2014\u2014\u6717\u8BFB\u5F15\u64CE / \u97F3\u8272 / \u8BED\u901F / Kokoro \u6A21\u578B\u7CBE\u5EA6\uFF08\u5DF2\u7F13\u5B58\u5219\u5373\u65F6\uFF0C\u5426\u5219\u4E0B\u6B21\u4E0B\u8F7D\uFF09/ \u53E3\u8BED\u5316\u63D0\u793A\u8BCD\uFF08\u5BF9\u540E\u7EED\u56DE\u590D\u751F\u6548\uFF09/ \u6717\u8BFB\u56DE\u590D / \u72B6\u6001\u6761 / \u5B57\u5E55\u6D6E\u5C42 / \u4EA4\u4E92\u6A21\u5F0F / \u81EA\u52A8\u53D1\u9001 / \u5FEB\u6377\u952E / \u6A21\u578B\u955C\u50CF\uFF08\u4E0B\u6B21\u4E0B\u8F7D\u5C1D\u8BD5\u5373\u751F\u6548\uFF09/ \u7EA0\u9519\u4E13\u7528\u6A21\u578B\uFF08provider / \u6A21\u578B / \u63A8\u7406\u5F3A\u5EA6\uFF09\uFF1B\u2461 \u4E0B\u6B21\u8BC6\u522B\u65F6\u2014\u2014\u6D41\u5F0F\u8BC6\u522B\u8BED\u8A00 / \u5B9A\u7A3F\u91CD\u8BD1\uFF08SenseVoice\uFF09/ \u9006\u6587\u672C\u5F52\u4E00\u5316\uFF1B\u2462 \u4E0B\u4E00\u6BB5\u8BDD\u2014\u2014\u9759\u97F3\u5224\u5B9A\u65F6\u957F\uFF08\u65AD\u53E5\u7AEF\u70B9\uFF1B\u53D1\u9001\u7B49\u5F85\u56FA\u5B9A 1.2 \u79D2\u4E0D\u53D7\u5F71\u54CD\uFF09\uFF1B\u2463 \u4E0B\u6B21\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F\u2014\u2014\u6253\u65AD\u7075\u654F\u5EA6 / \u6253\u65AD\u65B9\u5F0F / \u56DE\u58F0\u95E8\u63A7 / \u81EA\u52A8\u6062\u590D / \u5524\u9192\u8BCD / \u5DE5\u5177\u63D0\u793A\u97F3 / \u5B57\u5E55\u5B57\u53F7 / \u5B57\u5E55\u5BBD\u5EA6 / \u77ED\u5E94\u7B54\u8BA9\u4F4D / \u8BA9\u4F4D\u7A97\u53E3 / \u6253\u65AD\u8BED\u97F3\u62A2\u6551 / LLM \u7EA0\u9519 / \u91C7\u96C6\u7AEF\u964D\u566A / \u7A7A\u95F2\u65F6\u957F\u3002\u4E0B\u6B21\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F\u624D\u751F\u6548\u7684\u9879\u4F1A\u5217\u5728\u5361\u7247\u9876\u90E8\uFF08\u542B\u5F53\u524D\u751F\u6548\u503C\uFF09\u3002",
@@ -2794,15 +2820,12 @@ var zh = {
   secRead: "\u6717\u8BFB\u4E0E\u97F3\u8272",
   secInterrupt: "\u6253\u65AD\u4E0E\u9759\u97F3",
   secInteraction: "\u4EA4\u4E92\u4E0E\u8F93\u5165",
-  secRecognition: "\u8BC6\u522B\u4E0E\u53E3\u8BED",
   secModel: "\u6A21\u578B\u4E0E\u955C\u50CF",
   telTotal: "\u5408\u8BA1",
   // 字段标题镜像键（*Label 后缀）：设置行标题经 settings-form 的 tr(`${name}Label`) 取值。
   // 批 C 曾与 settings-form 的 FIELD_LABELS 中文双轨并行；整合批已删 FIELD_LABELS，
   // *Label 键现在是行标题唯一真源（R1 M-2：孪生 base 键已删，防双轨漂移复发）。
   senseITNLabel: "\u9006\u6587\u672C\u5F52\u4E00\u5316",
-  captionFontSizeLabel: "\u5B57\u5E55\u5B57\u53F7",
-  captionMaxWidthLabel: "\u5B57\u5E55\u5BBD\u5EA6",
   backchannelYieldLabel: "\u77ED\u5E94\u7B54\u8BA9\u4F4D",
   // Issue #15 批 1 / ADR-0012：打断语音抢救（行标题键）。
   bargeInSalvageLabel: "\u6253\u65AD\u8BED\u97F3\u62A2\u6551",
@@ -2820,6 +2843,8 @@ var zh = {
   noiseSuppressionLabel: "\u91C7\u96C6\u7AEF\u964D\u566A",
   llmCorrectProviderPlaceholder: "\u4F8B\u5982 provider \u540D\u79F0\uFF08\u7559\u7A7A\u7528\u9ED8\u8BA4\uFF09",
   llmCorrectModelPlaceholder: "\u4F8B\u5982 \u6A21\u578B id\uFF08\u7559\u7A7A\u7528\u9ED8\u8BA4\uFF09",
+  llmCorrectFollowDefault: "\u8DDF\u968F DSH \u9ED8\u8BA4\u6A21\u578B",
+  llmCorrectUseDefault: "\u4F7F\u7528\u4E3B\u5BF9\u8BDD\u9ED8\u8BA4\u6A21\u578B",
   llmCorrectReasoningEffortPlaceholder: "\u4F8B\u5982 low / high / max\uFF08\u7559\u7A7A\u7528\u9ED8\u8BA4\uFF09",
   // 让位窗口（行标题键）。
   yieldMsLabel: "\u8BA9\u4F4D\u7A97\u53E3",
@@ -2841,12 +2866,27 @@ var zh = {
   bargeInModeLabel: "\u6253\u65AD\u65B9\u5F0F",
   echoGateDbLabel: "\u56DE\u58F0\u95E8\u63A7",
   modeLabel: "\u4EA4\u4E92\u6A21\u5F0F",
+  voiceModeLabel: "\u8BED\u97F3\u5BF9\u8BDD\u6A21\u5F0F",
+  voiceModeBoth: "\u8F93\u5165 + \u6717\u8BFB",
+  voiceModeInput: "\u4EC5\u8BED\u97F3\u8F93\u5165",
+  voiceModeRead: "\u4EC5\u6717\u8BFB",
+  voiceModeBothDesc: "\u4E00\u8FB9\u542C\u4F60\u8BF4\uFF0C\u4E00\u8FB9\u8BFB\u56DE\u590D",
+  voiceModeInputDesc: "\u53EA\u91C7\u9EA6\u514B\u98CE\uFF0C\u4E0D\u6717\u8BFB",
+  voiceModeReadDesc: "\u4E0D\u91C7\u9EA6\u514B\u98CE\uFF0C\u53EA\u8BFB\u56DE\u590D",
   shortcutLabel: "\u8FDB\u5165 / \u9000\u51FA\u8BED\u97F3\u6A21\u5F0F\uFF08\u5E94\u7528\u5185\uFF09",
   wakeWordLabel: "\u5524\u9192\u8BCD",
+  finalProviderLabel: "\u975E\u6D41\u5F0F\u6A21\u578B\u6765\u6E90",
+  finalBaseUrlLabel: "\u63A5\u53E3\u5730\u5740",
+  finalModelLabel: "\u6A21\u578B",
+  finalApiKeyLabel: "API \u5BC6\u94A5",
+  finalFallbackLocalLabel: "\u5931\u8D25\u65F6\u56DE\u9000\u672C\u5730\u6A21\u578B",
+  highlightEnabledLabel: "\u5728\u6B63\u6587\u4E2D\u9AD8\u4EAE\u5F53\u524D\u6717\u8BFB\u53E5",
+  readCurrentReplyLabel: "\u8FDB\u5165\u7EAF\u6717\u8BFB\u6A21\u5F0F\u65F6\u6717\u8BFB\u5F53\u524D\u6700\u540E\u4E00\u6761\u56DE\u590D",
+  captionFontSizeLabel: "\u5B57\u5E55\u5B57\u53F7",
+  captionMaxWidthLabel: "\u5B57\u5E55\u5BBD\u5EA6",
   toolBeepLabel: "\u5DE5\u5177\u63D0\u793A\u97F3",
   autoSendLabel: "\u81EA\u52A8\u53D1\u9001",
   autoResumeLabel: "\u81EA\u52A8\u6062\u590D",
-  senseVoiceLabel: "\u5B9A\u7A3F\u91CD\u8BD1",
   streamingAsrModelLabel: "\u6D41\u5F0F\u8BC6\u522B\u8BED\u8A00",
   streamingAsrZh: "\u4E2D\u6587",
   streamingAsrEn: "English",
@@ -2881,6 +2921,8 @@ var zh = {
   errUnknownSession: "\u8BED\u97F3\u4F1A\u8BDD\u5DF2\u5931\u6548\uFF0C\u8BF7\u91CD\u65B0\u5F00\u542F\u8BED\u97F3\u6A21\u5F0F",
   errForbidden: "\u8BF7\u6C42\u88AB\u62D2\u7EDD\uFF08\u4EC5\u9650\u672C\u673A\u8BBF\u95EE\uFF0C\u6216\u6765\u6E90\u4E0D\u7B26\uFF09",
   errBadRequest: "\u8BF7\u6C42\u65E0\u6548",
+  errNotConfigured: "\u5C1A\u672A\u914D\u7F6E\u63A5\u53E3\u5730\u5740",
+  errModelsFailed: "\u83B7\u53D6\u6A21\u578B\u5217\u8868\u5931\u8D25",
   errMethodNotAllowed: "\u8BF7\u6C42\u65B9\u6CD5\u4E0D\u88AB\u652F\u6301",
   errEngineNotActive: "\u8BE5\u6717\u8BFB\u5F15\u64CE\u5F53\u524D\u672A\u542F\u7528",
   errModelDownload: "\u6A21\u578B\u4E0B\u8F7D\u5931\u8D25\uFF1A\u8BF7\u68C0\u67E5\u7F51\u7EDC",
@@ -3091,9 +3133,9 @@ var en = {
   voiceDefaultOption: "Default ({name})",
   voiceCurrentOption: "Current ({name})",
   segInput: "Voice input",
+  segConversation: "Voice conversation",
   segReadAloud: "Read aloud",
   segDisplay: "Display & interaction",
-  segAdvanced: "Advanced",
   segListLabel: "Settings sections",
   segTuning: "Tuning & troubleshooting",
   segReplacements: "Corrections",
@@ -3141,7 +3183,7 @@ var en = {
   unitMin: "min",
   unitDb: "dB",
   descSilence: "Silence pause before a sentence is committed (default 1500 ms; at least 250 ms of speech required, guards against noise triggers)",
-  descIdle: "Auto-exit voice mode after idle minutes (default 5; a 30-second countdown warning appears before exit)",
+  descIdle: "Auto-exit voice mode after idle minutes (default 5; a 30-second countdown warning appears before exit; set -1 to never auto-exit)",
   descModelHost: "ASR model download source (official source / mirror, or any custom URL)",
   descAutoSend: "Send after a pause or when you release push-to-talk. Turn off to keep a draft. In continuous mode, hold Ctrl while speaking to send immediately.",
   // 批 7N 重做 5/5：clarify that toggling takes effect on next session entry (not the current one).
@@ -3149,11 +3191,38 @@ var en = {
   descSpokenFormat: "Inject spoken-format prompt into voice replies (colloquial, short sentences, no Markdown; default on, live)",
   descSenseVoice: "Recognition mode: on = accurate mode (SenseVoice finalization with punctuation + ITN; long utterances may take seconds on CPU); off = fast mode (streaming result finalized directly, skips the 228 MB re-transcription model, slightly less accurate). If you turn this off and speak English, set Streaming recognition language to English first; otherwise English speech is finalized by the Chinese streaming model",
   descStreamingAsrModel: "Recognition language for live captions, wake word and short-reply yielding. Chinese (default) / English (~71 MB; downloads automatically on the first English recognition if missing; captions refresh about every 1.3 s). Streaming stage only: SenseVoice finalization still auto-detects language; with SenseVoice off, the final also uses this model. For mixed Chinese/English speech, choose your main language; applies on the next recognition after the English model is ready (switches after the current utterance finishes).",
+  descReadAloud: "Voice mode = read replies only in voice mode (default); Always = read every reply in the current session, typed ones included; Off = never read aloud",
+  descShowCaptions: "Show a floating caption of the current sentence while reading aloud",
+  descCaptionFontSize: "Caption font size (Small 12 / Standard 14 / Large 18 / X-Large 24 px; default Small matches current behavior)",
+  descCaptionMaxWidth: "Caption width (50vw / 70vw / 90vw; default 70vw; capped at 30vh height so multi-line 24px never overlaps the input box)",
+  descFinalProvider: "Model used for non-streaming finalization: local SenseVoice or an OpenAI-compatible endpoint.",
+  descFinalBaseUrl: "OpenAI-compatible transcription endpoint, e.g. https://example.com/v1.",
+  descFinalModel: "Non-streaming transcription model. Pick from the model list, or type it manually when listing fails.",
+  descFinalApiKey: "Stored only in the local settings file; never shown in the UI.",
+  descFinalFallbackLocal: "Use the local non-streaming model when the endpoint is unreachable, times out, or returns an empty result.",
+  descStreamingDraft: "Show the streaming draft; when off, only the final text is shown.",
+  descHighlight: "Highlight the sentence currently being read inside the assistant reply. Colors follow the DSH light/dark theme; no highlight when the browser does not support it.",
+  descReadCurrentReply: "When entering read-only mode, read the latest completed assistant reply.",
+  secInputModel: "Input model",
+  secStreamingModel: "Streaming model",
+  secNonStreamingModel: "Non-streaming model",
+  secVad: "VAD & segmentation",
+  inputModeLabel: "Recognition mode",
+  inputModeDesc: "Choose how text is produced.",
+  inputModeStreaming: "Streaming final",
+  inputModeNonstreaming: "Non-streaming final",
+  inputModeHybrid: "Streaming draft + non-streaming final",
+  inputModeHintStreaming: "Text appears while you speak and the streaming result is used as the final text.",
+  inputModeHintNonstreaming: "Text appears only after you finish; no streaming draft is shown.",
+  inputModeHintHybrid: "A draft appears while you speak, then the non-streaming model produces the final text.",
+  finalProviderLocal: "Local model",
+  finalProviderOpenai: "OpenAI-compatible endpoint",
+  finalModelRefresh: "Refresh list",
+  finalModelFetching: "Fetching\u2026",
+  finalModelManual: "Listing failed; enter a model name manually",
   recognizingSec: "Recognizing\u2026 {sec}s",
   descToolBeep: "Tool-call beep (default off): beep when the agent is thinking/calling tools; keep off if it annoys you",
   descSenseITN: "SenseVoice number/date/format normalization (default on; turn off to keep raw spoken form)",
-  descCaptionFontSize: "Caption font size (Small 12 / Standard 14 / Large 18 / X-Large 24 px; default Small matches current behavior)",
-  descCaptionMaxWidth: "Caption width (50vw / 70vw / 90vw; default 70vw; capped at 30vh height so multi-line 24px never overlaps the input box)",
   captionSizeS: "S",
   captionSizeM: "M",
   captionSizeL: "L",
@@ -3200,20 +3269,16 @@ var en = {
   descNoiseSuppression: "Request browser noise suppression (getUserMedia noiseSuppression) when entering voice mode (on by default; real-device data shows an order-of-magnitude lower noise floor). It changes the capture chain linear echo path; turn it off if you use speakers or custom AEC and see self-interrupts/echo. Applies on the next voice-mode entry",
   descYieldMs: "How long (ms) to drop frames after a yield trigger (500-3000, default 1500; within the window the existing hardBreak takes over if the user really wants to speak; auto-resume after the window expires). Hold-to-talk mode only, during playback",
   descMode: "Interaction mode (toggle: continuous listen + auto-send / hold: press to talk / once: one utterance, then exit after the reply is read aloud)",
+  descVoiceMode: "What happens after entering voice conversation: input + read aloud, input only, or read aloud only.",
   modeToggle: "Continuous listening",
   modeHold: "Hold to talk",
   modeOnce: "One-shot",
   stopReading: "Stop reading",
-  readAloudLabel: "Read replies",
-  readAloudVoice: "Voice mode",
-  readAloudAlways: "Always",
-  readAloudOff: "Off",
-  descReadAloud: "Voice mode = read replies only in voice mode (default); Always = read every reply in the current session, typed ones included; Off = never read aloud",
-  showCaptionsLabel: "Caption overlay",
-  descShowCaptions: "Show a floating caption of the current sentence while reading aloud",
-  showStatusBarLabel: "Status bar",
-  descShowStatusBar: "Show the voice status bar above the composer (waveform, transcript, timer, notices, exit); when off, state shows only on the mic button",
-  descWakeWord: 'Wake word (default off; e.g. "Hey D"): recognition starts only after you say it, to avoid accidental triggers. You may say it together with your command ("Hey D, check the weather" \u2014 the wake word is stripped and never sent); it must be repeated after each utterance split or barge-in; inactive in hold-to-talk mode (in manual barge-in or when detect falls back to manual, the wake word still works when idle while playback requires holding mic/Ctrl to interrupt). Fault-tolerant matching (homophones / leading fillers); 3-4 characters recommended; not a dedicated KWS engine \u2014 noisy environments may delay or falsely trigger',
+  showStatusBarLabel: "Status pill",
+  statusPillHint: "Show status details",
+  statusPillDetail: "Status details",
+  descShowStatusBar: "Show the voice status pill beside the composer; click for details and quick actions. When off, state shows only on the mic button",
+  descWakeWord: 'Wake word (default off; e.g. "Hey D"): recognition starts only after you say it, to avoid accidental triggers. You may say it together with your command ("Hey D, check the weather" \u2014 the wake word is stripped and never sent); it must be repeated after each utterance split or barge-in; inactive in hold-to-talk mode (in manual barge-in or when detect falls back to manual, the wake word still works when idle while playback requires holding mic/Ctrl to interrupt). Fault-tolerant matching (homophones / leading fillers); 3-4 characters recommended; not a dedicated KWS engine \u2014 noisy environments may delay or falsely trigger. Not supported in the non-streaming final mode',
   wakePlaceholder: "e.g. Hey D",
   settingsCardDesc: "Local recognition, sentence-by-sentence read-aloud, and barge-in; four settings sections, saved automatically.",
   settingsEffectiveNote: "When settings apply, in four tiers: \u2460 immediately \u2014 engine / voice / rate / Kokoro model precision (immediate when cached, else next download) / spoken format (applies to later replies) / read replies / status bar / caption overlay / interaction mode / auto-send / shortcuts / model mirror (next download attempt) / dedicated correction model (provider / model / reasoning effort); \u2461 next recognition \u2014 streaming recognition language / finalization re-transcription (SenseVoice) / ITN; \u2462 next utterance \u2014 silence threshold (endpoint; the send wait stays a fixed 1.2s); \u2463 next time you enter voice mode \u2014 interrupt sensitivity / barge-in mode / echo gate / auto-resume / wake word / tool beep / caption font / caption width / backchannel yielding / yield window / barge-in salvage / LLM correction / capture noise suppression / idle timeout. Items that take effect next time you enter voice mode are listed at the top of this card with their current effective values.",
@@ -3264,13 +3329,10 @@ var en = {
   secRead: "Reading & voice",
   secInterrupt: "Interrupt & silence",
   secInteraction: "Interaction",
-  secRecognition: "Recognition & speech",
   secModel: "Model & mirror",
   telTotal: "total",
   // 字段标题（Row 标题）：settings-form 经 tr(`${name}Label`) 取值，zh/en 均为正式文案。
   senseITNLabel: "Inverse text normalization",
-  captionFontSizeLabel: "Caption size",
-  captionMaxWidthLabel: "Caption width",
   backchannelYieldLabel: "Short-reply yielding",
   // Issue #15 batch 1 / ADR-0012: barge-in speech salvage (row title key).
   bargeInSalvageLabel: "Barge-in speech salvage",
@@ -3288,6 +3350,8 @@ var en = {
   noiseSuppressionLabel: "Capture noise suppression",
   llmCorrectProviderPlaceholder: "e.g. provider-name (empty = default)",
   llmCorrectModelPlaceholder: "e.g. model-id (empty = default)",
+  llmCorrectFollowDefault: "Follow the DSH default model",
+  llmCorrectUseDefault: "Using the main conversation default model",
   llmCorrectReasoningEffortPlaceholder: "e.g. low / high / max (empty = default)",
   // Yield window (row title key).
   yieldMsLabel: "Yield window",
@@ -3309,12 +3373,27 @@ var en = {
   bargeInModeLabel: "Interrupt mode",
   echoGateDbLabel: "Echo gate",
   modeLabel: "Interaction mode",
+  voiceModeLabel: "Voice conversation mode",
+  voiceModeBoth: "Input + read aloud",
+  voiceModeInput: "Voice input only",
+  voiceModeRead: "Read aloud only",
+  voiceModeBothDesc: "Listen while you speak and read replies",
+  voiceModeInputDesc: "Microphone only, no reading",
+  voiceModeReadDesc: "No microphone, read replies only",
   shortcutLabel: "Enter / exit voice mode (app-wide)",
   wakeWordLabel: "Wake word",
+  finalProviderLabel: "Non-streaming model source",
+  finalBaseUrlLabel: "Endpoint",
+  finalModelLabel: "Model",
+  finalApiKeyLabel: "API key",
+  finalFallbackLocalLabel: "Fall back to local model on failure",
+  highlightEnabledLabel: "Highlight the sentence being read",
+  readCurrentReplyLabel: "Read the latest reply when entering read-only mode",
+  captionFontSizeLabel: "Caption size",
+  captionMaxWidthLabel: "Caption width",
   toolBeepLabel: "Tool-call beep",
   autoSendLabel: "Auto-send",
   autoResumeLabel: "Auto-resume",
-  senseVoiceLabel: "Re-transcribe on finalize",
   streamingAsrModelLabel: "Streaming recognition language",
   streamingAsrZh: "Chinese",
   streamingAsrEn: "English",
@@ -3349,6 +3428,8 @@ var en = {
   errUnknownSession: "Voice session expired \u2014 re-enter voice mode",
   errForbidden: "Request denied (local access only, or origin mismatch)",
   errBadRequest: "Invalid request",
+  errNotConfigured: "Endpoint URL is not configured",
+  errModelsFailed: "Could not fetch the model list",
   errMethodNotAllowed: "Request method not allowed",
   errEngineNotActive: "That read-aloud engine is not active",
   errModelDownload: "Model download failed \u2014 check your network",
@@ -3596,14 +3677,14 @@ var NEXT_ENTRY_FIELD_SPECS = [
   { key: "autoResume", label: "autoResumeLabel" },
   { key: "wakeWord", label: "wakeWordLabel" },
   { key: "toolBeep", label: "toolBeepLabel" },
-  { key: "captionFontSize", label: "captionFontSizeLabel" },
-  { key: "captionMaxWidth", label: "captionMaxWidthLabel" },
   { key: "backchannelYield", label: "backchannelYieldLabel" },
   { key: "yieldMs", label: "yieldMsLabel" },
   { key: "bargeInSalvage", label: "bargeInSalvageLabel" },
   { key: "llmCorrect", label: "llmCorrectLabel" },
   { key: "noiseSuppression", label: "noiseSuppressionLabel" },
-  { key: "idleTimeoutMinutes", label: "idleTimeoutMinutesLabel" }
+  { key: "idleTimeoutMinutes", label: "idleTimeoutMinutesLabel" },
+  { key: "captionFontSize", label: "captionFontSizeLabel" },
+  { key: "captionMaxWidth", label: "captionMaxWidthLabel" }
 ];
 function computePendingFields(effective, value, ready, specs = NEXT_ENTRY_FIELD_SPECS) {
   if (!ready || !effective) return [];
@@ -5268,7 +5349,8 @@ function TextField({
   field,
   value,
   placeholder,
-  type = "text"
+  type = "text",
+  disabled = false
 }) {
   const [draft, setDraft] = (0, import_react2.useState)(String(value ?? ""));
   (0, import_react2.useEffect)(() => {
@@ -5280,12 +5362,13 @@ function TextField({
   return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
     "input",
     {
-      style: inputStyle,
+      style: disabled ? { ...inputStyle, opacity: 0.5, cursor: "not-allowed" } : inputStyle,
       "aria-label": t(`${field}Label`),
       type,
       autoComplete: type === "password" ? "new-password" : void 0,
       value: draft,
       placeholder,
+      disabled,
       onChange: (e) => setDraft(e.target.value),
       onBlur: commit,
       onKeyDown: (e) => {
@@ -5763,6 +5846,144 @@ function SelectField({
       }
     ),
     footer?.(showCustomInput ? custom : cur)
+  ] });
+}
+function ModelListField({
+  score,
+  field,
+  value,
+  target,
+  placeholder
+}) {
+  const [models, setModels] = (0, import_react2.useState)([]);
+  const [loading, setLoading] = (0, import_react2.useState)(false);
+  const [failed, setFailed] = (0, import_react2.useState)(false);
+  const load = () => {
+    if (loading) return;
+    setLoading(true);
+    setFailed(false);
+    void fetch(`${location.origin}${BASE_PATH}/provider-models?target=${target}`, {
+      signal: AbortSignal.timeout(12e3)
+    }).then((res) => res.ok ? res.json() : null).then((data) => {
+      if (!data) {
+        setFailed(true);
+        return;
+      }
+      const ids = Array.isArray(data.models) ? data.models.filter((m) => typeof m === "string" && m.length > 0) : [];
+      setModels(ids);
+      if (ids.length === 0) setFailed(true);
+    }).catch(() => setFailed(true)).finally(() => setLoading(false));
+  };
+  (0, import_react2.useEffect)(() => {
+    const timer = setTimeout(load, 0);
+    return () => clearTimeout(timer);
+  }, [target]);
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+    SelectField,
+    {
+      score,
+      field,
+      value,
+      options: models.map((m) => ({ v: m, label: m })),
+      placeholder,
+      footer: () => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", { style: { display: "flex", flexDirection: "column", gap: 4 }, children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: load,
+            disabled: loading,
+            style: {
+              alignSelf: "flex-start",
+              height: 26,
+              padding: "0 10px",
+              borderRadius: 6,
+              border: `1px solid ${t2.border}`,
+              background: "var(--dsw-alias-bg-layer-2)",
+              color: t2.label,
+              cursor: loading ? "default" : "pointer",
+              fontSize: 12,
+              opacity: loading ? 0.6 : 1
+            },
+            children: loading ? t("finalModelFetching") : t("finalModelRefresh")
+          }
+        ),
+        failed ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11, lineHeight: "16px", color: t2.term }, children: t("finalModelManual") }) : null
+      ] })
+    }
+  );
+}
+function LlmCorrectModelRows({
+  score,
+  value
+}) {
+  const [providers, setProviders] = (0, import_react2.useState)(null);
+  (0, import_react2.useEffect)(() => {
+    let alive = true;
+    void fetch(`${location.origin}${BASE_PATH}/llm-models`, { signal: AbortSignal.timeout(12e3) }).then((res) => res.ok ? res.json() : null).then((data) => {
+      if (!alive) return;
+      const list = Array.isArray(data?.providers) ? data.providers : [];
+      setProviders(list);
+    }).catch(() => {
+      if (alive) setProviders([]);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const provider = typeof value.llmCorrectProvider === "string" ? value.llmCorrectProvider : "";
+  const model = typeof value.llmCorrectModel === "string" ? value.llmCorrectModel : "";
+  if (providers === null || providers.length === 0) {
+    return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectProvider", desc: t("descLlmCorrectProvider"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, { score, field: "llmCorrectProvider", value: provider, placeholder: t("llmCorrectProviderPlaceholder") }) }),
+      /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectModel", desc: t("descLlmCorrectModel"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, { score, field: "llmCorrectModel", value: model, placeholder: t("llmCorrectModelPlaceholder") }) })
+    ] });
+  }
+  const current = providers.find((p) => p.id === provider);
+  const modelList = current?.models ?? [];
+  const providerOptions = providers.map((p) => ({ v: p.id, label: p.name || p.id }));
+  if (provider && !providerOptions.some((o) => o.v === provider)) {
+    providerOptions.push({ v: provider, label: provider });
+  }
+  const modelOptions = modelList.map((m) => ({ v: m.id, label: m.name || m.id }));
+  if (model && !modelOptions.some((o) => o.v === model)) {
+    modelOptions.push({ v: model, label: model });
+  }
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectProvider", desc: t("descLlmCorrectProvider"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "select",
+      {
+        style: { ...selectBaseStyle, cursor: "pointer" },
+        "aria-label": t("llmCorrectProviderLabel"),
+        value: provider,
+        onChange: (e) => {
+          const next = e.target.value;
+          void Promise.all([
+            Promise.resolve(score.set("llmCorrectProvider", next)),
+            Promise.resolve(score.set("llmCorrectModel", ""))
+          ]);
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("llmCorrectFollowDefault") }),
+          providerOptions.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: o.v, children: o.label }, o.v))
+        ]
+      }
+    ) }),
+    /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectModel", desc: t("descLlmCorrectModel"), children: provider ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+      "select",
+      {
+        style: { ...selectBaseStyle, cursor: "pointer" },
+        "aria-label": t("llmCorrectModelLabel"),
+        value: model,
+        onChange: (e) => {
+          void score.set("llmCorrectModel", e.target.value);
+        },
+        children: [
+          modelOptions.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: "", children: t("llmCorrectModelPlaceholder") }) : null,
+          modelOptions.map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", { value: o.v, children: o.label }, o.v))
+        ]
+      }
+    ) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 12, color: t2.term }, children: t("llmCorrectUseDefault") }) })
   ] });
 }
 var stepBtn = {
@@ -6695,10 +6916,9 @@ function EffectivePending({ effective, value, ready }) {
 }
 function SegmentTabs({ active, onChange }) {
   const tabs = [
+    { k: "conversation", label: t("segConversation") },
     { k: "input", label: t("segInput") },
-    { k: "read", label: t("segReadAloud") },
-    { k: "display", label: t("segDisplay") },
-    { k: "advanced", label: t("segAdvanced") }
+    { k: "read", label: t("segReadAloud") }
   ];
   const move = (delta) => {
     const i = tabs.findIndex((tb) => tb.k === active);
@@ -7040,7 +7260,7 @@ function VoiceSettingsCard({
   );
   const value = snap?.value ?? {};
   const unavailable = snap?.status === "unavailable" || snap?.status === "error";
-  const [secretKeys, setSecretKeys] = (0, import_react2.useState)({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {} } });
+  const [secretKeys, setSecretKeys] = (0, import_react2.useState)({ openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, finalApiKey: false, fromConfig: { openaiApiKey: false, mimoApiKey: false, openaiApiKeys: {}, finalApiKey: false } });
   const boolMap = (v) => {
     if (v === null || typeof v !== "object" || Array.isArray(v)) return {};
     const out = {};
@@ -7056,10 +7276,12 @@ function VoiceSettingsCard({
           openaiApiKey: Boolean(data.keys.openaiApiKey),
           mimoApiKey: Boolean(data.keys.mimoApiKey),
           openaiApiKeys: boolMap(data.keys.openaiApiKeys),
+          finalApiKey: Boolean(data.keys.finalApiKey),
           fromConfig: {
             openaiApiKey: Boolean(data.keysFromConfig?.openaiApiKey),
             mimoApiKey: Boolean(data.keysFromConfig?.mimoApiKey),
-            openaiApiKeys: boolMap(data.keysFromConfig?.openaiApiKeys)
+            openaiApiKeys: boolMap(data.keysFromConfig?.openaiApiKeys),
+            finalApiKey: Boolean(data.keysFromConfig?.finalApiKey)
           }
         });
       }
@@ -7108,6 +7330,23 @@ function VoiceSettingsCard({
   const isKnownOpenaiPreset = hostPresets !== null && curPresetId !== "" && curPresetId !== "custom" && Object.hasOwn(hostPresets, curPresetId);
   const hasOpenaiOverrides = Boolean(String(value.openaiBaseUrl ?? "").trim() || String(value.openaiModel ?? "").trim());
   const showOpenaiAdv = !isKnownOpenaiPreset || openaiAdvOpen || hasOpenaiOverrides;
+  const inputMode = value.finalProvider === "streaming" ? "streaming" : value.streamingDraft === false ? "nonstreaming" : "hybrid";
+  const inputModeProvider = value.finalProvider === "openai" ? "openai" : "local";
+  const voiceMode = value.voiceMode === "input" ? "input" : value.voiceMode === "read" ? "read" : "both";
+  const setInputMode = (mode) => {
+    const provider = mode === "streaming" ? "streaming" : inputModeProvider;
+    void Promise.all([
+      Promise.resolve(scope.set("finalProvider", provider)),
+      Promise.resolve(scope.set("streamingDraft", mode !== "nonstreaming")),
+      Promise.resolve(scope.set("senseVoice", mode !== "streaming"))
+    ]).then(() => notifySettingsChanged("finalProvider", true));
+  };
+  const setVoiceMode = (mode) => {
+    void Promise.all([
+      Promise.resolve(scope.set("voiceMode", mode)),
+      Promise.resolve(scope.set("readAloud", mode === "input" ? "off" : "voice"))
+    ]).then(() => notifySettingsChanged("voiceMode", true));
+  };
   if (unavailable) {
     return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { "data-dshvm-settings": "card", style: { color: t2.term, fontSize: 12, padding: "14px 18px", ...cardStyle }, children: [
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { color: "var(--dsw-alias-state-error-primary)" }, children: t("configUnavailable") }),
@@ -7155,8 +7394,52 @@ function VoiceSettingsCard({
       /* @__PURE__ */ (0, import_jsx_runtime.jsx)(EffectivePending, { effective: runtimeBoot2, value, ready: snap?.status === "ready" }),
       /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { style: { marginTop: 4 }, children: [
         /* @__PURE__ */ (0, import_jsx_runtime.jsx)(SegmentTabs, { active: tab, onChange: setTab }),
-        tab === "input" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", "aria-label": t("segInput"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { first: true, children: t("secInteraction") }),
+        tab === "conversation" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", "aria-label": t("segConversation"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { first: true, children: t("voiceModeLabel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "div",
+            {
+              role: "radiogroup",
+              "aria-label": t("voiceModeLabel"),
+              style: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8, padding: "2px 0 6px" },
+              children: [
+                { v: "both", label: t("voiceModeBoth"), desc: t("voiceModeBothDesc") },
+                { v: "input", label: t("voiceModeInput"), desc: t("voiceModeInputDesc") },
+                { v: "read", label: t("voiceModeRead"), desc: t("voiceModeReadDesc") }
+              ].map((o) => {
+                const on = voiceMode === o.v;
+                return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+                  "button",
+                  {
+                    type: "button",
+                    role: "radio",
+                    "aria-checked": on,
+                    onClick: () => setVoiceMode(o.v),
+                    style: {
+                      display: "flex",
+                      flexDirection: "column",
+                      alignItems: "flex-start",
+                      gap: 4,
+                      padding: "10px 12px",
+                      borderRadius: 10,
+                      border: `1px solid ${on ? "var(--dsw-alias-brand-primary, #2563eb)" : t2.border}`,
+                      background: on ? "color-mix(in srgb, var(--dsw-alias-brand-primary, #2563eb) 10%, var(--dsw-alias-bg-layer-2))" : "var(--dsw-alias-bg-layer-2)",
+                      color: t2.label,
+                      cursor: "pointer",
+                      textAlign: "left",
+                      font: "inherit"
+                    },
+                    children: [
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 13, fontWeight: 600 }, children: o.label }),
+                      /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11.5, lineHeight: "16px", color: t2.term }, children: o.desc })
+                    ]
+                  },
+                  o.v
+                );
+              })
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secInteraction") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(Row, { name: "mode", desc: t("descMode"), children: [
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
               SegGroup,
@@ -7175,7 +7458,16 @@ function VoiceSettingsCard({
               release: t(value.autoSend === false ? "releaseToDraft" : "releaseToSend")
             }) : value.mode === "once" ? t("modeInlineOnce") : IS_MAC_UI ? t("modeInlineToggleMac") : t("modeInlineToggle") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "wakeWord", desc: t("descWakeWord"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, { score: scope, field: "wakeWord", value: value.wakeWord ?? "", placeholder: t("wakePlaceholder") }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "wakeWord", desc: t("descWakeWord"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            TextField,
+            {
+              score: scope,
+              field: "wakeWord",
+              value: value.wakeWord ?? "",
+              placeholder: t("wakePlaceholder"),
+              disabled: inputMode === "nonstreaming"
+            }
+          ) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "autoSend", desc: t("descAutoSend"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "autoSend", checked: value.autoSend !== false, score: scope }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secInterrupt") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "interruptLevel", desc: t("descInterrupt"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
@@ -7207,7 +7499,6 @@ function VoiceSettingsCard({
             ),
             /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term }, children: value.bargeInMode === "auto" ? t("bargeInInlineAuto") : value.bargeInMode === "manual" ? IS_MAC_UI ? t("bargeInInlineManualMac") : t("bargeInInlineManual") : t("bargeInInlineDetect") })
           ] }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "silenceMs", desc: t("descSilence"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "silenceMs", value: value.silenceMs ?? 1500, min: 500, max: 3e4, step: 100 }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secShortcut") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "shortcut", desc: t("descShortcut"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShortcutField, { score: scope, field: "shortcut", value: value.shortcut ?? "" }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "composerShortcut", desc: t("descComposerShortcut"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ShortcutField, { score: scope, field: "composerShortcut", value: value.composerShortcut ?? "Alt+Enter" }) }),
@@ -7247,22 +7538,14 @@ function VoiceSettingsCard({
                 children: t("shortcutReset")
               }
             )
-          ] })
+          ] }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("segDisplay") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "showStatusBar", desc: t("descShowStatusBar"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "showStatusBar", checked: value.showStatusBar !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "autoResume", desc: t("descAutoResume"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "autoResume", checked: Boolean(value.autoResume), score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "toolBeep", desc: t("descToolBeep"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "toolBeep", checked: Boolean(value.toolBeep), score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "idleTimeoutMinutes", desc: t("descIdle"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "idleTimeoutMinutes", value: value.idleTimeoutMinutes ?? 5, min: -1, max: 120, step: 1 }) })
         ] }) : null,
         tab === "read" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", "aria-label": t("segReadAloud"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "readAloud", desc: t("descReadAloud"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            SegGroup,
-            {
-              score: scope,
-              field: "readAloud",
-              value: value.readAloud ?? "voice",
-              options: [
-                { v: "voice", label: t("readAloudVoice") },
-                { v: "always", label: t("readAloudAlways") },
-                { v: "off", label: t("readAloudOff") }
-              ]
-            }
-          ) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secRead") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "ttsEngine", desc: t("descTtsEngine"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             SegGroup,
@@ -7359,11 +7642,12 @@ function VoiceSettingsCard({
                 }
               ) }),
               /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "openaiModel", desc: t("descOpenaiModel"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-                TextField,
+                ModelListField,
                 {
                   score: scope,
                   field: "openaiModel",
                   value: value.openaiModel,
+                  target: "tts",
                   placeholder: curPresetId && hostPresets?.[curPresetId]?.model || "gpt-4o-mini-tts"
                 }
               ) }),
@@ -7434,45 +7718,31 @@ function VoiceSettingsCard({
                 )
               ]
             }
-          )
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "spokenFormat", desc: t("descSpokenFormat"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "spokenFormat", checked: value.spokenFormat !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "highlightEnabled", desc: t("descHighlight"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "highlightEnabled", checked: value.highlightEnabled !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "readCurrentReply", desc: t("descReadCurrentReply"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "readCurrentReply", checked: Boolean(value.readCurrentReply), score: scope }) })
         ] }) : null,
-        tab === "display" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", "aria-label": t("segDisplay"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "showCaptions", desc: t("descShowCaptions"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "showCaptions", checked: value.showCaptions !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "captionFontSize", desc: t("descCaptionFontSize"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            SegGroup,
+        tab === "input" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", "aria-label": t("segInput"), children: [
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { first: true, children: t("secInputModel") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "inputMode", desc: t("inputModeDesc"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { role: "group", "aria-label": t("inputModeLabel"), style: setSeg, children: [
+            { v: "streaming", label: t("inputModeStreaming") },
+            { v: "nonstreaming", label: t("inputModeNonstreaming") },
+            { v: "hybrid", label: t("inputModeHybrid") }
+          ].map((o) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            "button",
             {
-              score: scope,
-              field: "captionFontSize",
-              value: value.captionFontSize ?? 0,
-              options: [
-                { v: 0, label: t("captionSizeS") },
-                { v: 1, label: t("captionSizeM") },
-                { v: 2, label: t("captionSizeL") },
-                { v: 3, label: t("captionSizeXL") }
-              ]
-            }
-          ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "captionMaxWidth", desc: t("descCaptionMaxWidth"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            SegGroup,
-            {
-              score: scope,
-              field: "captionMaxWidth",
-              value: value.captionMaxWidth ?? 1,
-              options: [
-                { v: 0, label: t("captionWidth50") },
-                { v: 1, label: t("captionWidth70") },
-                { v: 2, label: t("captionWidth90") }
-              ]
-            }
-          ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "showStatusBar", desc: t("descShowStatusBar"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "showStatusBar", checked: value.showStatusBar !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "autoResume", desc: t("descAutoResume"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "autoResume", checked: Boolean(value.autoResume), score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "toolBeep", desc: t("descToolBeep"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "toolBeep", checked: Boolean(value.toolBeep), score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "idleTimeoutMinutes", desc: t("descIdle"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "idleTimeoutMinutes", value: value.idleTimeoutMinutes ?? 5, min: 1, max: 120, step: 1 }) })
-        ] }) : null,
-        tab === "advanced" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { role: "tabpanel", "aria-label": t("segAdvanced"), children: [
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { first: true, children: t("secRecognition") }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "streamingAsrModel", desc: t("descStreamingAsrModel"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              type: "button",
+              style: setSegBtn(inputMode === o.v),
+              "aria-pressed": inputMode === o.v,
+              onClick: () => setInputMode(o.v),
+              children: o.label
+            },
+            o.v
+          )) }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term, padding: "0 0 4px" }, children: inputMode === "streaming" ? t("inputModeHintStreaming") : inputMode === "nonstreaming" ? t("inputModeHintNonstreaming") : t("inputModeHintHybrid") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secStreamingModel") }),
+          inputMode !== "nonstreaming" ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "streamingAsrModel", desc: t("descStreamingAsrModel"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             SegGroup,
             {
               score: scope,
@@ -7483,30 +7753,47 @@ function VoiceSettingsCard({
                 { v: "en", label: t("streamingAsrEn") }
               ]
             }
-          ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "senseVoice", desc: t("descSenseVoice"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "senseVoice", checked: value.senseVoice !== false, score: scope }) }),
+          ) }) : null,
+          inputMode !== "streaming" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secNonStreamingModel") }),
+            /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "finalProvider", desc: t("descFinalProvider"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+              SegGroup,
+              {
+                score: scope,
+                field: "finalProvider",
+                value: value.finalProvider === "openai" ? "openai" : "local",
+                options: [
+                  { v: "local", label: t("finalProviderLocal") },
+                  { v: "openai", label: t("finalProviderOpenai") }
+                ],
+                onSelect: (v) => {
+                  if (v === "local") void scope.set("senseVoice", true);
+                }
+              }
+            ) }),
+            value.finalProvider === "openai" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "finalBaseUrl", desc: t("descFinalBaseUrl"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(TextField, { score: scope, field: "finalBaseUrl", value: value.finalBaseUrl ?? "", placeholder: "https://example.com/v1" }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "finalModel", desc: t("descFinalModel"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ModelListField, { score: scope, field: "finalModel", value: value.finalModel ?? "", target: "final", placeholder: "sensevoice" }) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "finalApiKey", desc: t("descFinalApiKey"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+                SecretField,
+                {
+                  score: scope,
+                  field: "finalApiKey",
+                  saved: secretKeys.finalApiKey,
+                  configOnly: secretKeys.fromConfig.finalApiKey,
+                  onChanged: refreshSecretKeys
+                }
+              ) }),
+              /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "finalFallbackLocal", desc: t("descFinalFallbackLocal"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "finalFallbackLocal", checked: value.finalFallbackLocal !== false, score: scope }) })
+            ] }) : null
+          ] }) : null,
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("secVad") }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "silenceMs", desc: t("descSilence"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(NumberField, { score: scope, field: "silenceMs", value: value.silenceMs ?? 1500, min: 500, max: 3e4, step: 100 }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(GroupTitle, { children: t("segTuning") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "senseITN", desc: t("descSenseITN"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "senseITN", checked: value.senseITN !== false, score: scope }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "noiseSuppression", desc: t("descNoiseSuppression"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "noiseSuppression", checked: value.noiseSuppression !== false, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "spokenFormat", desc: t("descSpokenFormat"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "spokenFormat", checked: value.spokenFormat !== false, score: scope }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrect", desc: t("descLlmCorrect"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "llmCorrect", checked: value.llmCorrect === true, score: scope }) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectProvider", desc: t("descLlmCorrectProvider"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            TextField,
-            {
-              score: scope,
-              field: "llmCorrectProvider",
-              value: value.llmCorrectProvider ?? "",
-              placeholder: t("llmCorrectProviderPlaceholder")
-            }
-          ) }),
-          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectModel", desc: t("descLlmCorrectModel"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
-            TextField,
-            {
-              score: scope,
-              field: "llmCorrectModel",
-              value: value.llmCorrectModel ?? "",
-              placeholder: t("llmCorrectModelPlaceholder")
-            }
-          ) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(LlmCorrectModelRows, { score: scope, value }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "llmCorrectReasoningEffort", desc: t("descLlmCorrectReasoningEffort"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
             TextField,
             {
@@ -7712,6 +7999,183 @@ function takeOnceHint(key, storage) {
   } catch {
   }
   return true;
+}
+
+// src/body-highlight.ts
+var HIGHLIGHT_KEY = "dshvm-speaking-sentence";
+var STYLE_ID = "dshvm-speaking-sentence-style";
+var RESPONSE_SELECTOR = '[data-chat-flow-kind="assistant-step"][data-chat-group-part="response"]';
+var MARKDOWN_SELECTOR = "[data-text-interaction-source]";
+function supportsHighlight() {
+  return typeof CSS !== "undefined" && "highlights" in CSS && typeof Highlight === "function" && typeof Range !== "undefined";
+}
+function normalize(value) {
+  return value.replace(/\s+/g, " ").trim();
+}
+function collectText(root) {
+  const chars = [];
+  const map = [];
+  const push2 = (char, ref) => {
+    chars.push(char);
+    map.push(ref);
+  };
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+    acceptNode(node2) {
+      const el = node2.parentElement;
+      if (!el || !node2.textContent) return NodeFilter.FILTER_REJECT;
+      if (el.closest('pre, table, script, style, svg, [aria-hidden="true"]')) return NodeFilter.FILTER_REJECT;
+      if (!el.getClientRects().length) return NodeFilter.FILTER_REJECT;
+      return NodeFilter.FILTER_ACCEPT;
+    }
+  });
+  let lastBlock = null;
+  let node;
+  while (node = walker.nextNode()) {
+    const textNode = node;
+    const el = textNode.parentElement;
+    if (!el) continue;
+    const block = el.closest("p, li, h1, h2, h3, h4, h5, h6, blockquote, tr, dt, dd, div");
+    if (lastBlock !== null && block !== lastBlock && chars.length > 0 && chars[chars.length - 1] !== " ") {
+      push2(" ", null);
+    }
+    lastBlock = block;
+    const text = textNode.textContent ?? "";
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (/\s/.test(ch)) {
+        if (chars.length > 0 && chars[chars.length - 1] !== " ") push2(" ", null);
+      } else {
+        push2(ch, { node: textNode, offset: i });
+      }
+    }
+  }
+  while (chars.length > 0 && chars[chars.length - 1] === " ") {
+    chars.pop();
+    map.pop();
+  }
+  return { text: chars.join(""), map };
+}
+function rangeForSentence(root, caption) {
+  const target = normalize(caption);
+  if (!target) return null;
+  const { text, map } = collectText(root);
+  const index = text.indexOf(target);
+  if (index < 0) return null;
+  let start = index;
+  let end = index + target.length - 1;
+  while (start < end && map[start] === null) start += 1;
+  while (end > start && map[end] === null) end -= 1;
+  const a = map[start];
+  const b = map[end];
+  if (!a || !b) return null;
+  const range = document.createRange();
+  try {
+    range.setStart(a.node, a.offset);
+    range.setEnd(b.node, b.offset + 1);
+  } catch {
+    return null;
+  }
+  return range;
+}
+function findRange(caption, turn) {
+  const all = [...document.querySelectorAll(RESPONSE_SELECTOR)];
+  const ordered = turn === void 0 ? all : [
+    ...all.filter((el) => el.getAttribute("data-chat-turn") === String(turn)),
+    ...all.filter((el) => el.getAttribute("data-chat-turn") !== String(turn))
+  ];
+  for (let i = ordered.length - 1; i >= 0; i--) {
+    const el = ordered[i];
+    const root = el.querySelector(MARKDOWN_SELECTOR) ?? el.querySelector('[class*="markdown"]');
+    if (!root) continue;
+    const range = rangeForSentence(root, caption);
+    if (range) return range;
+  }
+  return null;
+}
+function latestAssistantReplyText() {
+  const all = [...document.querySelectorAll(RESPONSE_SELECTOR)];
+  for (let i = all.length - 1; i >= 0; i--) {
+    const root = all[i].querySelector(MARKDOWN_SELECTOR) ?? all[i].querySelector('[class*="markdown"]');
+    if (!root) continue;
+    const text = collectText(root).text.trim();
+    if (text) return text;
+  }
+  return null;
+}
+function createBodyHighlighter(options) {
+  if (!supportsHighlight()) {
+    return { sync: () => void 0, dispose: () => void 0 };
+  }
+  let observer = null;
+  let observedRoot = null;
+  let raf = 0;
+  let lastKey = "";
+  let lastArgs = {
+    playing: false,
+    caption: null,
+    enabled: false
+  };
+  const ensureStyle = () => {
+    let style = document.getElementById(STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = STYLE_ID;
+      document.head.append(style);
+    }
+    style.textContent = options.colorScheme() === "dark" ? `::highlight(${HIGHLIGHT_KEY}) { background-color: rgba(245, 200, 100, 0.14); }` : `::highlight(${HIGHLIGHT_KEY}) { background-color: rgba(245, 200, 100, 0.22); }`;
+  };
+  const clear = () => {
+    CSS.highlights.delete(HIGHLIGHT_KEY);
+  };
+  const disconnectObserver = () => {
+    observer?.disconnect();
+    observer = null;
+    observedRoot = null;
+  };
+  const connectObserver = () => {
+    const root = document.querySelector("[data-chat-flow]") ?? document.body;
+    if (observer && observedRoot === root) return;
+    disconnectObserver();
+    observer = new MutationObserver(() => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        sync(lastArgs.playing, lastArgs.caption, lastArgs.turn, lastArgs.enabled, true);
+      });
+    });
+    observedRoot = root;
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+  };
+  function sync(playing, caption, turn, enabled = true, force = false) {
+    lastArgs = { playing, caption, turn, enabled };
+    if (!enabled || !playing || !caption || !caption.trim()) {
+      clear();
+      lastKey = "";
+      disconnectObserver();
+      return;
+    }
+    const key = `${turn ?? ""}\0${caption}`;
+    if (!force && key === lastKey) return;
+    lastKey = key;
+    ensureStyle();
+    const range = findRange(caption, turn);
+    if (!range) {
+      clear();
+      connectObserver();
+      return;
+    }
+    CSS.highlights.set(HIGHLIGHT_KEY, new Highlight(range));
+    connectObserver();
+  }
+  return {
+    sync,
+    dispose: () => {
+      if (raf) cancelAnimationFrame(raf);
+      disconnectObserver();
+      clear();
+      document.getElementById(STYLE_ID)?.remove();
+    }
+  };
 }
 
 // src/client.tsx
@@ -8082,7 +8546,7 @@ function apply(ctx) {
         order: 10,
         inject: () => ({ bus })
       },
-      VoiceStatusBar
+      VoiceStatusPill
     )
   );
   injectSlot(
@@ -8160,6 +8624,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
   let nextEndAt = 0;
   const activeSrcs = /* @__PURE__ */ new Map();
   const currentCaption = () => activeSrcs.values().next().value?.frame.text ?? null;
+  const currentTurn = () => activeSrcs.values().next().value?.frame.turn;
   let decoder = null;
   const warm = () => {
     if (ctx) {
@@ -8231,7 +8696,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
     if (!frame) {
       revokeFallbackUrl();
       fallbackBusy = false;
-      setUi({ playing: false, playingCaption: null });
+      setUi({ playing: false, playingCaption: null, playingTurn: void 0 });
       onAllPlayed?.();
       return;
     }
@@ -8251,7 +8716,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
       if (!fallback && ctx) {
         if (pending.length > 0) drainPending();
         else {
-          setUi({ playing: false, playingCaption: null });
+          setUi({ playing: false, playingCaption: null, playingTurn: void 0 });
           onAllPlayed?.();
         }
       } else playFallback();
@@ -8275,7 +8740,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
       } catch {
       }
     };
-    setUi({ playing: true, playingCaption: frame.text, ttsNotice: null });
+    setUi({ playing: true, playingCaption: frame.text, playingTurn: frame.turn, ttsNotice: null });
     fixtureRecorder.mark("tts-sentence", frame.text);
     armFallbackStallGuard(myGen, next);
     void fallbackAudio.play().catch((err) => {
@@ -8310,10 +8775,10 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
               return;
             }
             if (activeSrcs.size === 0 && pending.length === 0) {
-              setUi({ playing: false, playingCaption: null });
+              setUi({ playing: false, playingCaption: null, playingTurn: void 0 });
               onAllPlayed?.();
             } else if (activeSrcs.size > 0) {
-              setUi({ playingCaption: currentCaption() });
+              setUi({ playingCaption: currentCaption(), playingTurn: currentTurn() });
             }
           };
           src.start(at);
@@ -8331,7 +8796,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
             onPlayed?.();
           } catch {
           }
-          setUi({ playing: true, playingCaption: currentCaption(), ttsNotice: null });
+          setUi({ playing: true, playingCaption: currentCaption(), playingTurn: currentTurn(), ttsNotice: null });
           fixtureRecorder.mark("tts-sentence", frame.text);
         }
       } catch {
@@ -8386,7 +8851,7 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
         }
       }
       activeSrcs.clear();
-      setUi({ playing: false, playingCaption: null });
+      setUi({ playing: false, playingCaption: null, playingTurn: void 0 });
     },
     warm,
     /** Issue #78：停掉挂起兜底重试（skip/dispose 时调用，避免卸载后仍在 resume）。 */
@@ -8425,6 +8890,9 @@ function createAudioEngine(setUi, onPlayed, onPlaybackRef, onAllPlayed) {
 }
 function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
   let activeSessionId = null;
+  const bodyHighlighter = createBodyHighlighter({
+    colorScheme: () => typeof document !== "undefined" && document.body.hasAttribute("data-ds-dark-theme") ? "dark" : "light"
+  });
   const draftAutoSendGuards = /* @__PURE__ */ new Map();
   const liveHostInput = (sessionId) => {
     if (!sessionId) return void 0;
@@ -8702,6 +9170,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     autoSend: true,
     autoResume: false,
     mode: "toggle",
+    voiceMode: "both",
     readAloud: "voice",
     showCaptions: true,
     showStatusBar: true,
@@ -8724,7 +9193,10 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     yieldMs: 1500,
     // 批 B：5 ASR 字段默认值，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
     senseITN: true,
-    senseVoice: true
+    senseVoice: true,
+    streamingDraft: true,
+    highlightEnabled: true,
+    readCurrentReply: false
   };
   let noticeTimer = null;
   let captionLingerTimer = null;
@@ -8930,6 +9402,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     }
     const previousScope = ui.boot.readAloud;
     Object.assign(ui, patch);
+    bodyHighlighter.sync(ui.playing, ui.playingCaption, ui.playingTurn, ui.boot.highlightEnabled !== false);
     if (ui.boot.readAloud !== previousScope && (ui.boot.readAloud === "off" || previousScope === "always" && !activeSessionId)) {
       ui.ttsNotice = null;
       doSkipAudio();
@@ -9260,12 +9733,13 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
     if (!ui.playing && engine.hasPending()) notify();
   };
   const replayLineIntoEngine = (item) => {
-    const frame = { sessionId: item.sessionId, seq: REPLAY_SEQ_BASE + ++replaySeq, text: item.text, audio: item.bytes };
+    const frame = { sessionId: item.sessionId, seq: REPLAY_SEQ_BASE + ++replaySeq, turn: item.turn, text: item.text, audio: item.bytes };
     if (item.mime) frame.mime = item.mime;
     queuePlayback(frame);
   };
   const processAudioFrame = (frame) => {
-    const readAloud = ui.boot.readAloud ?? "voice";
+    if (ui.boot.voiceMode === "input") return;
+    const readAloud = ui.boot.voiceMode === "read" ? "voice" : ui.boot.readAloud ?? "voice";
     if (readAloud === "off") return;
     const alwaysHere = readAloud === "always" && frame.sessionId === focusedSessionId && focusOwnerTab === TAB_ID && !(voiceActive === frame.sessionId && voiceOwnerTab !== null && voiceOwnerTab !== TAB_ID);
     if (frame.sessionId !== activeSessionId && !alwaysHere) return;
@@ -9318,6 +9792,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
       queuePlayback({
         sessionId: frame.sessionId,
         seq: frame.sentenceId,
+        turn: frame.turn,
         text: frame.text ?? "",
         audio: buf,
         mime: frame.mime
@@ -9708,6 +10183,7 @@ function createVoiceBus(basePath = BASE_PATH2, ctx, replayLimits) {
       });
     },
     dispose() {
+      bodyHighlighter.dispose();
       if (noticeTimer) {
         clearTimeout(noticeTimer);
         noticeTimer = null;
@@ -9873,7 +10349,6 @@ function MicMenu({
   canReplayTurn
 }) {
   const modeGroupId = React2.useId();
-  const readGroupId = React2.useId();
   const [snap, setSnap] = (0, import_react3.useState)(() => scope.getSnapshot());
   (0, import_react3.useEffect)(() => scope.subscribe(() => setSnap({ ...scope.getSnapshot() })), [scope]);
   const menuRef = (0, import_react3.useRef)(null);
@@ -9980,14 +10455,6 @@ function MicMenu({
       )
     ] }),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { role: "group", "aria-labelledby": readGroupId, children: [
-      /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { id: readGroupId, className: "dshvm-menu-label", children: t("readAloudLabel") }),
-      ["voice", "always", "off"].map(
-        (m) => item("menuitemradio", read === m, t(m === "voice" ? "readAloudVoice" : m === "always" ? "readAloudAlways" : "readAloudOff"), () => set2("readAloud", m))
-      )
-    ] }),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
-    item("menuitemcheckbox", v.showCaptions !== false, t("showCaptionsLabel"), () => set2("showCaptions", v.showCaptions === false)),
     item("menuitemcheckbox", v.showStatusBar !== false, t("showStatusBarLabel"), () => set2("showStatusBar", v.showStatusBar === false)),
     item("menuitemcheckbox", v.autoSend !== false, t("autoSendLabel"), () => set2("autoSend", v.autoSend === false)),
     /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { className: "dshvm-menu-sep", role: "separator" }),
@@ -10055,6 +10522,7 @@ function MicButton({
     autoSend: true,
     autoResume: false,
     mode: "toggle",
+    voiceMode: "both",
     readAloud: "voice",
     showCaptions: true,
     showStatusBar: true,
@@ -10078,7 +10546,10 @@ function MicButton({
     yieldMs: 1500,
     // 批 B：5 ASR 字段默认值，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
     senseITN: true,
-    senseVoice: true
+    senseVoice: true,
+    streamingDraft: true,
+    highlightEnabled: true,
+    readCurrentReply: false
   };
   useVoiceCss();
   const [, bumpUi] = (0, import_react3.useState)(0);
@@ -10125,6 +10596,7 @@ function MicButton({
         autoSend: c.autoSend ?? cur.autoSend,
         autoResume: c.autoResume === true,
         mode: c.mode === "hold" || c.mode === "once" ? c.mode : "toggle",
+        voiceMode: c.voiceMode === "input" ? "input" : c.voiceMode === "read" ? "read" : "both",
         ...displaySettings(c),
         bargeInMode: c.bargeInMode === "manual" ? "manual" : c.bargeInMode === "detect" ? "detect" : "auto",
         echoGateDb: typeof c.echoGateDb === "number" ? Math.min(12, Math.max(3, c.echoGateDb)) : cur.echoGateDb,
@@ -10150,6 +10622,9 @@ function MicButton({
         // 类型校验严格 + 默认值兜底，与 src/index.ts VOICE_SETTINGS_DEFAULTS 对齐（plan §12 批 B 周全修复）。
         senseITN: c.senseITN === false ? false : true,
         senseVoice: c.senseVoice === false ? false : true,
+        streamingDraft: c.streamingDraft !== false,
+        highlightEnabled: c.highlightEnabled !== false,
+        readCurrentReply: c.readCurrentReply === true,
         // P1-2：引擎/预设透传（探针用；不改既有行为，缺省 undefined 时探针退回设置快照）。
         ttsEngine: c.ttsEngine,
         openaiPreset: typeof c.openaiPreset === "string" ? c.openaiPreset : "",
@@ -10159,6 +10634,7 @@ function MicButton({
         ttsNeedsKey: c.ttsNeedsKey === true,
         ttsKeyPresent: c.ttsKeyPresent === true
       };
+      if (!next.streamingDraft) next.wakeWord = "";
       if (refresh && bus.activeSessionId && bus.ui.boot) {
         for (const { key } of NEXT_ENTRY_FIELD_SPECS) {
           if (key in cur) Object.assign(next, { [key]: cur[key] });
@@ -10200,7 +10676,9 @@ function MicButton({
   const resetIdle = (userActivity = true) => {
     clearIdle();
     if (userActivity) idleUserActivityAtRef.current = Date.now();
-    const idleMs = (bootNow().idleTimeoutMinutes > 0 ? bootNow().idleTimeoutMinutes : 10) * 60 * 1e3;
+    const idleMinutes = bootNow().idleTimeoutMinutes;
+    if (idleMinutes === -1) return;
+    const idleMs = (idleMinutes > 0 ? idleMinutes : 10) * 60 * 1e3;
     if (idleMs > 3e4) {
       idleWarnTimerRef.current = setTimeout(() => {
         idleWarnTimerRef.current = null;
@@ -11835,6 +12313,34 @@ function MicButton({
         void bus.exit(sid);
         return;
       }
+      if (cfg.voiceMode === "read") {
+        engineRef.current = null;
+        micReadyRef.current = true;
+        setLastVoiceSession(sid);
+        setLocalMode("on");
+        resetIdle();
+        if (cfg.readCurrentReply) {
+          let currentText = null;
+          try {
+            currentText = latestAssistantReplyText();
+          } catch {
+            currentText = null;
+          }
+          if (currentText) {
+            void fetch(`${location.origin}${basePath}/speak`, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ sessionId: sid, text: currentText }),
+              signal: AbortSignal.timeout(1e4)
+            }).catch(() => {
+              bus.replayLastTurn("voice");
+            });
+          } else {
+            bus.replayLastTurn("voice");
+          }
+        }
+        return;
+      }
       await engine.start();
       if (!mountedRef.current || enterEpochRef.current !== myEnter) {
         if (engineRef.current === engine) engineRef.current = null;
@@ -12286,6 +12792,7 @@ function MicButton({
       } else if (pausedForHiddenRef.current && localRef.current === "on") {
         const waitFlush = hiddenFlushRef.current;
         const resumeMic = () => {
+          if (bootNow().voiceMode === "read") return;
           if (typeof document !== "undefined" && document.hidden || !pausedForHiddenRef.current || localRef.current !== "on") return;
           pausedForHiddenRef.current = false;
           void engineRef.current?.start().catch(() => {
@@ -12772,7 +13279,23 @@ function MicButton({
             visual === "waiting" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", className: "dshvm-spin", children: [
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("circle", { cx: 12, cy: 12, r: 8, fill: "none", stroke: "currentColor", strokeWidth: 2, opacity: 0.25 }),
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M12 4a8 8 0 0 1 8 8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round" })
-            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("i", { style: { height: h } }, i)) }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
+            ] }) : visual === "ending" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M5.5 12.5l4.2 4.2 8.8-8.8", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }) }) : eqKind ? /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { className: eqKind === "out" ? "dshvm-eq dshvm-eq-out" : "dshvm-eq", "aria-hidden": "true", children: (eqKind === "out" ? [6, 10, 14, 10, 6] : [6, 12, 8]).map((h, i) => /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("i", { style: { height: h } }, i)) }) : bus.ui.boot?.voiceMode === "read" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "currentColor", d: "M4 9.5h3.2L12 6v12l-4.8-3.5H4z" }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", d: "M15.5 9.2a4 4 0 0 1 0 5.6M18 6.8a7.4 7.4 0 0 1 0 10.4" })
+            ] }) : bus.ui.boot?.voiceMode === "both" ? /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "currentColor", d: "M3.5 9.2h2.7L9.4 6.4v8.2l-3.2-2.8H3.5z" }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                "path",
+                {
+                  d: "M16.2 13.6a2.4 2.4 0 0 0 2.4-2.4V8.3a2.4 2.4 0 0 0-4.8 0v2.9a2.4 2.4 0 0 0 2.4 2.4Zm-4.1-1.5a4.2 4.2 0 0 0 8.2 0M16.2 16.4v2.2M14.2 18.6h4",
+                  fill: "none",
+                  stroke: "currentColor",
+                  strokeWidth: 1.5,
+                  strokeLinecap: "round"
+                }
+              ),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { d: "M20.5 3.5 3.5 20.5", fill: "none", stroke: "currentColor", strokeWidth: 1.4, strokeLinecap: "round" })
+            ] }) : /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("svg", { viewBox: "0 0 24 24", width: 16, height: 16, "aria-hidden": "true", children: [
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("path", { fill: "currentColor", d: "M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Z" }),
               /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
                 "path",
@@ -12853,6 +13376,111 @@ function MicButton({
           overflowWrap: "anywhere"
         },
         children: micHint
+      }
+    )
+  ] });
+}
+function VoiceStatusPill({ bus, sessionId }) {
+  useLang();
+  const [b, setB] = (0, import_react3.useState)(() => ({ active: bus.activeSessionId, ui: bus.ui }));
+  const [expanded, setExpanded] = (0, import_react3.useState)(false);
+  (0, import_react3.useEffect)(() => bus.subscribe(setB), [bus]);
+  const pillVisible = b.active === sessionId && b.ui.boot?.showStatusBar !== false;
+  (0, import_react3.useEffect)(() => {
+    if (!pillVisible) setExpanded(false);
+  }, [pillVisible]);
+  const isActive = b.active === sessionId;
+  if (!isActive || b.ui.boot?.showStatusBar === false) return /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(import_jsx_runtime2.Fragment, {});
+  const release = t(b.ui.mode === "hold" && b.ui.boot?.autoSend === false ? "releaseToDraft" : "releaseToSend");
+  const stateText = b.ui.error ? b.ui.error : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.state === "loading-model" ? t("loadingModel") : b.ui.state === "transcribing" ? t("recognizing") : b.ui.holding ? t("barHolding", { release }) : b.ui.playing ? t("reading") : b.ui.turn === "agent-speaking" ? t("thinking") : b.ui.state === "wake" ? t("sayWake").replace("{wake}", b.ui.wakeWord || t("wakeWord")) : b.ui.mode === "hold" ? t("barHold", { release }) : b.ui.mode === "once" ? t("barOnce") : t("barListening");
+  const dot = b.ui.error ? "var(--dsw-alias-state-error-primary, #cf222e)" : b.ui.playing || b.ui.turn === "agent-speaking" ? "var(--dsw-alias-state-business-primary, #0969da)" : "var(--dsw-alias-state-success-primary, #2ea043)";
+  const detail = b.ui.error || b.ui.notice || stateText;
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-dshvm": "status-pill-wrap", style: { position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start" }, children: [
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+      "button",
+      {
+        type: "button",
+        "data-dshvm": "status-pill",
+        "aria-expanded": expanded,
+        "aria-label": `${stateText}${expanded ? "" : " \xB7 " + t("statusPillHint")}`,
+        onClick: () => setExpanded((v) => !v),
+        style: {
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 6,
+          maxWidth: "100%",
+          padding: "4px 9px",
+          borderRadius: 999,
+          border: "1px solid var(--dsw-alias-border-l2)",
+          background: "var(--dsw-alias-bg-layer-2)",
+          color: "var(--dsw-alias-label-primary)",
+          fontSize: 11.5,
+          lineHeight: "16px",
+          cursor: "pointer",
+          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)"
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": "true", style: { width: 6, height: 6, borderRadius: 999, background: dot, flexShrink: 0 } }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: stateText }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": "true", style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 10 }, children: expanded ? "\u2303" : "\u2304" })
+        ]
+      }
+    ),
+    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "status", "aria-live": "polite", "aria-atomic": "true", style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }, children: detail }),
+    expanded && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+      "div",
+      {
+        role: "region",
+        "aria-label": t("statusPillDetail"),
+        style: {
+          marginTop: 6,
+          maxWidth: "min(360px, 80vw)",
+          padding: "9px 11px",
+          borderRadius: 10,
+          border: "1px solid var(--dsw-alias-border-l2)",
+          background: "var(--dsw-alias-bg-layer-3)",
+          color: "var(--dsw-alias-label-secondary)",
+          fontSize: 11.5,
+          lineHeight: "17px",
+          boxShadow: "0 8px 22px rgba(0, 0, 0, 0.14)"
+        },
+        children: [
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { color: b.ui.error ? "var(--dsw-alias-state-error-primary)" : "var(--dsw-alias-label-primary)", fontWeight: 600 }, children: stateText }),
+          b.ui.model && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 3, fontVariantNumeric: "tabular-nums" }, children: [
+            t("loadingModel"),
+            " ",
+            b.ui.model.file,
+            " ",
+            b.ui.model.percent,
+            "%"
+          ] }),
+          detail !== stateText && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { marginTop: 3, overflowWrap: "anywhere" }, children: detail }),
+          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 }, children: [
+            b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              "button",
+              {
+                type: "button",
+                "data-dshvm": "skip",
+                "aria-label": t("skipReading"),
+                onClick: () => bus.skipSentence(),
+                style: { border: "none", background: "transparent", color: "var(--dsw-alias-label-secondary)", cursor: "pointer", padding: 0, fontSize: 11.5 },
+                children: t("skipReading")
+              }
+            ),
+            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+              "button",
+              {
+                type: "button",
+                onClick: () => {
+                  if (exitModeExternal) exitModeExternal();
+                  else void bus.exit(sessionId);
+                },
+                style: { marginLeft: "auto", border: "none", background: "transparent", color: "var(--dsw-alias-label-secondary)", cursor: "pointer", padding: 0, fontSize: 11.5 },
+                children: t("exit")
+              }
+            )
+          ] })
+        ]
       }
     )
   ] });
@@ -13046,6 +13674,26 @@ function VoiceStatusBar({ bus, sessionId }) {
               ]
             }
           ),
+          b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+            "button",
+            {
+              type: "button",
+              "data-dshvm": "skip",
+              "aria-label": t("skipReading"),
+              onClick: () => bus.skipSentence(),
+              style: {
+                flexShrink: 0,
+                border: "none",
+                background: "transparent",
+                color: "var(--dsw-alias-label-secondary, #57606a)",
+                cursor: "pointer",
+                padding: "2px 4px",
+                borderRadius: 4,
+                fontSize: 12
+              },
+              children: t("skipReading")
+            }
+          ),
           /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
             "button",
             {
@@ -13178,7 +13826,7 @@ function VoiceOverlay({ bus }) {
   (0, import_react3.useEffect)(() => {
     return bus.subscribe(setB);
   }, [bus]);
-  const visible = (b.ui.playing || b.ui.captionLinger === true) && b.ui.boot?.showCaptions !== false;
+  const visible = false;
   (0, import_react3.useEffect)(() => {
     if (!visible && expanded) {
       setExpanded(false);

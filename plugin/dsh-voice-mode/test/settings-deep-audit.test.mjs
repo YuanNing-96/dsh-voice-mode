@@ -463,6 +463,8 @@ try {
       })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
       await flush()
+      activateTab(root, STRINGS.zh.segReadAloud)
+      await flush()
 
       // 找到 Edge 音色下拉并切到 __custom__
       const getVoiceSelect = () => findAll(root.tree, (n) => n.type === 'select' && n.props['aria-label'] === STRINGS.zh.voiceLabel)[0]
@@ -490,7 +492,7 @@ try {
       assert.equal(getVoiceCustomInput()?.props.value, 'zh-CN-MyDraftVoice', '父组件重渲染携带新 options 数组时手输音色草稿不得丢失')
 
       // 展开「模型与存储」节，测试 SelectField（modelHost）
-      activateTab(root, STRINGS.zh.segAdvanced)
+      activateTab(root, STRINGS.zh.segInput)
       await flush()
       const getHostSelect = () => findAll(root.tree, (n) => n.type === 'select' && n.props['aria-label'] === STRINGS.zh.modelHostLabel)[0]
       assert.ok(getHostSelect(), '展开后应找到镜像源下拉')
@@ -574,8 +576,8 @@ try {
       })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
       await flush()
-      // 2026-11-20 面板重构：快捷键在「语音输入」分段
-      activateTab(root, STRINGS.zh.segInput)
+      // 2026-12-31 三页面板：快捷键在「语音对话」分段
+      activateTab(root, STRINGS.zh.segConversation)
       await flush()
 
       const getRecordBtn = () => findAll(root.tree, (n) => n.type === 'button' && (textOf(n) === STRINGS.zh.shortcutRecord || textOf(n) === STRINGS.zh.shortcutCancel))[0]
@@ -640,6 +642,8 @@ try {
       const scope = makeScope({ ttsEngine: 'edge', voice: 'zh-CN-XiaoxiaoNeural' })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
       await flush()
+      activateTab(root, STRINGS.zh.segReadAloud)
+      await flush()
 
       const previewBtn = findAll(root.tree, (n) => n.type === 'button' && textOf(n).includes(STRINGS.zh.preview))[0]
       const selftestBtn = findAll(root.tree, (n) => n.type === 'button' && textOf(n).includes(STRINGS.zh.selftestRun))[0]
@@ -689,6 +693,8 @@ try {
       const { VoiceSettingsCard } = await loadFreshForm()
       const scope = makeScope({ ttsEngine: 'openai', openaiPreset: 'siliconflow', voice: 'my-user-voice' })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
+      await flush()
+      activateTab(root, STRINGS.zh.segReadAloud)
       await flush()
 
       assert.equal(
@@ -747,6 +753,8 @@ try {
       const scope = makeScope({ ttsEngine: 'openai', openaiPreset: 'siliconflow-cosyvoice2', voice: 'm1:alex', openaiApiKeys: {} })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
       await flush()
+      await flush()
+      activateTab(root, STRINGS.zh.segReadAloud)
       await flush()
 
       // 音色下拉应列出所选预设的 voices（短标签），而非只有「自定义…」。
@@ -817,6 +825,8 @@ try {
       const scope = makeScope({ ttsEngine: 'openai', openaiPreset: 'openai' })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
       await flush()
+      activateTab(root, STRINGS.zh.segReadAloud)
+      await flush()
 
       const getClearBtn = () => findAll(root.tree, (n) => n.type === 'button' && textOf(n) === STRINGS.zh.secretClear)[0]
       assert.ok(getClearBtn(), '已配置密钥时应显示清除按钮')
@@ -872,27 +882,29 @@ try {
       assert.ok(summaryMissing.includes(`· ${STRINGS.zh.ttsModelsMissing}`), '本地引擎缺模型时折叠摘要必须提示缺模型')
       assert.equal(summaryMissing.includes(`· ${STRINGS.zh.engineReady}`), false, '本地缺模型时状态段不得为「就绪」')
 
-      // 展开卡片，再切到「语音输入」「高级」两个分段（2026-11-20 面板重构：分段替代折叠节）
+      // 展开卡片，再切到三个分段检查默认值（2026-12-31 三页面板）
       const headerBtn = findAll(root.tree, (n) => n.type === 'button' && textOf(n).includes(STRINGS.zh.stateVoiceMode) && n.props['aria-expanded'] === false)[0]
       assert.ok(headerBtn, '应找到卡片折叠头')
       headerBtn.props.onClick()
       await flush()
-      activateTab(root, STRINGS.zh.segInput)
+      activateTab(root, STRINGS.zh.segConversation)
       await flush()
 
-      // autoSend 在「语音输入」段；senseVoice/spokenFormat 在「高级」段（默认 true 必须勾选）
+      // autoSend 在「语音对话」段；spokenFormat/highlightEnabled 在「朗读」段
       const checkDefaultTrue = (labelKey) => {
         const cb = findAll(root.tree, (n) => n.type === 'input' && n.props.type === 'checkbox' && n.props['aria-label'] === STRINGS.zh[labelKey])[0]
         assert.ok(cb, '应找到 ' + labelKey + ' 复选框')
         assert.equal(cb.props.checked, true, labelKey + ' 在 value 为 undefined 时必须默认勾选')
       }
       checkDefaultTrue('autoSendLabel')
-      activateTab(root, STRINGS.zh.segAdvanced)
+      activateTab(root, STRINGS.zh.segReadAloud)
       await flush()
-      checkDefaultTrue('senseVoiceLabel')
       checkDefaultTrue('spokenFormatLabel')
+      checkDefaultTrue('highlightEnabledLabel')
 
       // asrReplacements === undefined 不得误报损坏且添加按钮可用
+      activateTab(root, STRINGS.zh.segInput)
+      await flush()
       assert.equal(textOf(root.tree).includes(STRINGS.zh.replUnreadable), false, 'undefined 纠错表不得误报为损坏')
       const addBtn = findAll(root.tree, (n) => n.type === 'button' && textOf(n) === STRINGS.zh.replAdd)[0]
       assert.ok(addBtn && !addBtn.props.disabled, 'undefined 纠错表下添加按钮必须可用')
@@ -937,6 +949,8 @@ try {
       const { VoiceSettingsCard } = await loadFreshForm()
       const scope = makeScope({ ttsEngine: 'openai', openaiPreset: 'siliconflow-cosyvoice2', voice: '' })
       const root = reactMod.createRoot(() => reactMod.createElement(VoiceSettingsCard, { scope, defaultOpen: true }))
+      await flush()
+      activateTab(root, STRINGS.zh.segReadAloud)
       await flush()
       const text = textOf(root.tree)
       assert.ok(text.includes(STRINGS.zh.engineMissingKey), '缺 Key 时必须显示「缺 API Key」')
