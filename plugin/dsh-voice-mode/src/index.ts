@@ -63,7 +63,7 @@ import { engineRebuildReason } from './engine-rebuild.ts'
 import { applyClearSecrets, buildSettingsGetView, mergePresetApiKeys } from './settings-view.ts'
 import { asTtsEngineKind, isLocalEngine, TTS_ENGINE_KINDS, type TtsEngineKind } from './engine-kind.ts'
 import { MimoTtsEngine } from './tts-mimo.ts'
-import { normalizePromptLang, previewSample, spokenPrompt, type PromptLang } from './prompts.ts'
+import { normalizePromptLang, previewSample, spokenExitPrompt, spokenPrompt, type PromptLang } from './prompts.ts'
 import { pickKnownKeys, readLegacyVoiceSettings, readOverrides, settingsFilePath, unknownKeys, writeOverrides } from './settings-store.ts'
 
 export const name = 'voice-mode'
@@ -178,6 +178,8 @@ const respondJson = (res: ServerResponse, status: number, payload: unknown): voi
 
 /** 提示词 section 的稳定名称。 */
 const VOICE_SPOKEN_SECTION = 'voice-mode:spoken-format'
+/** 退出提示词 section 的稳定名称。 */
+const VOICE_SPOKEN_EXIT_SECTION = 'voice-mode:spoken-exit-format'
 
 /**
  * 该 section 的稳定排序位。0.2.3 起 `AssembledSection.order` 必填，且组装瀑布结束后按
@@ -186,6 +188,7 @@ const VOICE_SPOKEN_SECTION = 'voice-mode:spoken-format'
  * **稳定契约**：改值会让 admission 判定 order-only 更新，把正文再次 append。
  */
 const VOICE_SPOKEN_SECTION_ORDER = 10300
+const VOICE_SPOKEN_EXIT_SECTION_ORDER = 10301
 
 /**
  * dsh-agent 的 assembleContextFor 在 assemble 上下文里运行时注入 agent
@@ -256,6 +259,10 @@ export interface VoiceSettingsValue {
    * 关掉即对后续回复失效；非语音会话不受影响）。
    */
   spokenFormat: boolean
+  /** 进入语音模式时注入的提示词（留空 = 用当前界面语言的内置默认文本）。 */
+  spokenPromptEnter: string
+  /** 退出语音模式后下一条回复注入的提示词（留空 = 用当前界面语言的内置默认文本）。 */
+  spokenPromptExit: string
   /** Issue #88：流式识别模型（zh 中文默认 / en 英文 Kroko）。只影响实时字幕、唤醒词/让位与流式回退定稿；
    *  SenseVoice 定稿仍固定 auto。变更后按「下次识别」生效（旧段/在途定稿结束后切）。 */
   streamingAsrModel: StreamingAsrModel
@@ -353,6 +360,8 @@ const VOICE_SETTINGS_DEFAULTS: VoiceSettingsValue = {
   shortcut: 'Ctrl+Shift+V',
   composerShortcut: 'Alt+Enter',
   spokenFormat: true,
+  spokenPromptEnter: '',
+  spokenPromptExit: '',
   streamingAsrModel: 'zh',
   senseVoice: true,
   streamingDraft: true,
@@ -423,6 +432,8 @@ const DESC = {
   echoGateDb: en.descEchoGate,
   shortcut: en.descShortcut,
   spokenFormat: en.descSpokenFormat,
+  spokenPromptEnter: en.descSpokenPromptEnter,
+  spokenPromptExit: en.descSpokenPromptExit,
   streamingAsrModel: en.descStreamingAsrModel,
   senseVoice: en.descSenseVoice,
   streamingDraft: en.descStreamingDraft,
@@ -529,6 +540,16 @@ export function createVoiceSettingsSchema(defs?: Partial<VoiceSettingsValue>): z
       .boolean()
       .default(d.spokenFormat)
       .description(DESC.spokenFormat),
+    spokenPromptEnter: z
+      .string()
+      .max(4000)
+      .default(d.spokenPromptEnter)
+      .description(DESC.spokenPromptEnter),
+    spokenPromptExit: z
+      .string()
+      .max(4000)
+      .default(d.spokenPromptExit)
+      .description(DESC.spokenPromptExit),
     streamingAsrModel: z
       .union([z.const('zh'), z.const('en')])
       .default(d.streamingAsrModel)
@@ -704,6 +725,10 @@ export interface Config {
   composerShortcut: string
   /** 语音会话注入口语化提示词（默认开；仅活跃语音会话生效）。 */
   spokenFormat: boolean
+  /** 进入语音模式时注入的提示词（留空 = 用当前界面语言的内置默认文本）。 */
+  spokenPromptEnter: string
+  /** 退出语音模式后下一条回复注入的提示词（留空 = 用当前界面语言的内置默认文本）。 */
+  spokenPromptExit: string
   /** Issue #88：流式识别模型（zh 中文默认 / en 英文 Kroko）；只影响流式阶段，SenseVoice 仍 auto。 */
   streamingAsrModel: StreamingAsrModel
   /** P4：SenseVoice 定稿重译（带标点 + ITN；默认开）。 */
@@ -855,6 +880,8 @@ export const Config: z<Config> = z.object({
   shortcut: z.string().default('Ctrl+Shift+V'),
   composerShortcut: z.string().default('Alt+Enter'),
   spokenFormat: z.boolean().default(true),
+  spokenPromptEnter: z.string().max(4000).default(''),
+  spokenPromptExit: z.string().max(4000).default(''),
   streamingAsrModel: z.union([z.const('zh'), z.const('en')]).default('zh'),
   senseVoice: z.boolean().default(true),
   streamingDraft: z.boolean().default(true),
@@ -900,7 +927,7 @@ function voiceSettingsFromConfig(config: Config): VoiceSettingsValue {
   const {
     ttsEngine, kokoroModel, voice, rate, interruptLevel, silenceMs,
     idleTimeoutMinutes, modelHost, autoSend, autoResume, mode, voiceMode, readAloud, showCaptions, showStatusBar, bargeInMode,
-    echoGateDb, shortcut, composerShortcut, spokenFormat, streamingAsrModel, senseVoice,
+    echoGateDb, shortcut, composerShortcut, spokenFormat, spokenPromptEnter, spokenPromptExit, streamingAsrModel, senseVoice,
     streamingDraft, finalProvider, finalBaseUrl, finalModel, finalApiKey, finalFallbackLocal,
     highlightEnabled, readCurrentReply, wakeWord, toolBeep,
     senseITN, captionFontSize, captionMaxWidth, backchannelYield, yieldMs, bargeInSalvage, llmCorrect,
@@ -913,7 +940,7 @@ function voiceSettingsFromConfig(config: Config): VoiceSettingsValue {
   return {
     ttsEngine, kokoroModel, voice, rate, interruptLevel, silenceMs,
     idleTimeoutMinutes, modelHost, autoSend, autoResume, mode, voiceMode, readAloud, showCaptions, showStatusBar, bargeInMode,
-    echoGateDb, shortcut, composerShortcut, spokenFormat, streamingAsrModel, senseVoice,
+    echoGateDb, shortcut, composerShortcut, spokenFormat, spokenPromptEnter, spokenPromptExit, streamingAsrModel, senseVoice,
     streamingDraft, finalProvider: effectiveFinalProvider, finalBaseUrl, finalModel, finalApiKey, finalFallbackLocal,
     highlightEnabled, readCurrentReply, wakeWord, toolBeep,
     senseITN, captionFontSize, captionMaxWidth, backchannelYield, yieldMs, bargeInSalvage, llmCorrect,
@@ -955,6 +982,11 @@ export function apply(ctx: Context, config: Config): void {
   let activeTabId: string | null = null
   /** 活跃语音会话的界面语言（决定口语化提示词版本；由客户端 /toggle 上报，缺省中文以兼容旧客户端）。 */
   let activeVoiceLang: PromptLang = 'zh'
+  /** 已退出语音模式、等待下一条请求注入退出提示词的会话（一次性）。 */
+  const exitPromptPending = new Map<string, PromptLang>()
+  const markVoiceExit = (sessionId: string): void => {
+    if (vset.spokenFormat) exitPromptPending.set(sessionId, activeVoiceLang)
+  }
   let ownerYieldTimer: ReturnType<typeof setTimeout> | null = null
   /**
    * R15（Issue #15 Important-2）：「停止朗读」静音闸门——按会话记「本回合余句不再入队朗读」。
@@ -1575,6 +1607,7 @@ export function apply(ctx: Context, config: Config): void {
     if (!sid) return
     // 8s 宽限内若新 owner 已接管（activeVoiceSession 已变更），不得误让出健康新 owner。
     if (expectedSid !== undefined && expectedSid !== sid) return
+    markVoiceExit(sid)
     activeVoiceSession = null
     activeTabId = null
     queue.cancel(sid)
@@ -1592,17 +1625,35 @@ export function apply(ctx: Context, config: Config): void {
   // 用法）；按 agent.id 精确匹配活跃语音会话，其它会话、子代理、后台任务会话均不注入
   // （模式隔离，验收点 7 之外的第二道隔离）。
   ctx.on('system-prompt/assemble', (assembly: PromptAssembly, context: AgentCarriedContext, next) => {
-    if (!config.enabled || !vset.spokenFormat) return next()
+    if (!config.enabled) return next()
     const agentId = context.agent?.id
-    if (agentId !== undefined && agentId === activeVoiceSession) {
+    if (agentId === undefined) return next()
+    if (agentId === activeVoiceSession) {
+      // 重入该会话后不再补发上一段退出提示词。
+      exitPromptPending.delete(agentId)
+      if (vset.spokenFormat) {
       // 交叉类型同时满足两种类型面：0.2.3 必填 order，0.2.2 及更早无该字段也不会触发
       // excess property 检查（对象字面量赋给已声明 order 的交叉类型）；name/text 仍受校验。
       const spokenSection: AssembledSection & { order: number } = {
         name: VOICE_SPOKEN_SECTION,
-        text: spokenPrompt(activeVoiceLang),
+        text: vset.spokenPromptEnter.trim() || spokenPrompt(activeVoiceLang),
         order: VOICE_SPOKEN_SECTION_ORDER,
       }
       assembly.sections.push(spokenSection)
+      }
+      return next()
+    }
+    const exitLang = exitPromptPending.get(agentId)
+    if (exitLang !== undefined) {
+      exitPromptPending.delete(agentId)
+      if (vset.spokenFormat) {
+        const spokenExit: AssembledSection & { order: number } = {
+          name: VOICE_SPOKEN_EXIT_SECTION,
+          text: vset.spokenPromptExit.trim() || spokenExitPrompt(exitLang),
+          order: VOICE_SPOKEN_EXIT_SECTION_ORDER,
+        }
+        assembly.sections.push(spokenExit)
+      }
     }
     return next()
   })
@@ -2241,6 +2292,7 @@ export function apply(ctx: Context, config: Config): void {
             // 撞上 client 残留拒绝线导致新句全被拒（静音）。
             const previous = activeVoiceSession
             activeVoiceSession = sessionId
+            exitPromptPending.delete(sessionId)
             activeVoiceLang = normalizePromptLang(langRaw)
             // B2：记录 owner tab；新 tab 进入即接管探活归属。
             activeTabId = tabId ?? null
@@ -2249,6 +2301,7 @@ export function apply(ctx: Context, config: Config): void {
               ownerYieldTimer = null
             }
             if (previous && previous !== sessionId) {
+              markVoiceExit(previous)
               queue.cancel(previous)
               // 打断根治：让出旧会话时一并释放其检测 VAD（对抗审查 Important#4）。
               asr.reset(previous)
@@ -2262,6 +2315,7 @@ export function apply(ctx: Context, config: Config): void {
             // 对无关会话的 no-op off 不得误杀别人的在途 enter。
             if (activeVoiceSession === sessionId || enteringToggles.has(sessionId)) toggleGen++
             if (activeVoiceSession === sessionId) {
+              markVoiceExit(sessionId)
               activeVoiceSession = null
               activeTabId = null
               if (ownerYieldTimer) {

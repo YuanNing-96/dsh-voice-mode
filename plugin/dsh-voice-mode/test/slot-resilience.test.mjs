@@ -261,7 +261,7 @@ function createSlotCore() {
 function declareHostSlots(core) {
   core.declare('conversation.input.activity', 'single')
   core.declare('conversation.input.right', 'list')
-  core.declare('conversation.input.dock', 'list')
+  core.declare('conversation.input.overlay', 'list')
   // 0.3.0-rc.1 真实契约：shell.overlay 是 list（见 dsh-client-ui-layout children），不是 single。
   core.declare('shell.overlay', 'list')
   core.declare('settings.plugin.item', 'list')
@@ -309,7 +309,7 @@ await t('#83-①：activity 被内置 priority 0 占用时，apply 不抛错且�
   assert.ok(activity[0].priority < 0, `插件 activity priority 应为负数以遮蔽内置 0，实际 ${activity[0].priority}`)
   assert.equal(activity[1].id, 'builtin-voice', '内置注册不应被顶掉（single 槽允许不同 priority 并存）')
   assert.deepEqual(names(core, 'conversation.input.right'), ['voice-mode'], 'right 兜底槽未注册')
-  assert.deepEqual(names(core, 'conversation.input.dock'), ['voice-mode-status'], 'dock 状态条槽未注册')
+  assert.deepEqual(names(core, 'conversation.input.overlay'), ['voice-mode-status'], 'overlay 状态浮窗槽未注册')
   assert.deepEqual(names(core, 'shell.overlay'), ['voice-mode-overlay'], 'overlay 槽未注册')
   assert.deepEqual(names(core, 'settings.plugin.item'), ['voice-mode'], 'settings.plugin.item 未注册')
   assert.deepEqual(names(core, 'settings.section'), ['voice-mode'], 'settings.section 未注册')
@@ -345,7 +345,7 @@ await t('#83-②：中间槽位（shell.overlay list 同 id 同优先级）冲�
   assert.deepEqual(names(core, 'plugins.bundle.config'), ['dsh-voice-mode'], '冲突后 plugins.bundle.config 未注册（级联未隔离）')
   // 冲突之前的槽位也照常
   assert.deepEqual(names(core, 'conversation.input.right'), ['voice-mode'], '冲突前 right 未注册')
-  assert.deepEqual(names(core, 'conversation.input.dock'), ['voice-mode-status'], '冲突前 dock 未注册')
+  assert.deepEqual(names(core, 'conversation.input.overlay'), ['voice-mode-status'], '冲突前 overlay 状态浮窗槽未注册')
 })
 
 // --------------------------------------------------------------------------
@@ -384,12 +384,12 @@ await t('#83-⑦：槽位晚于 apply 声明时，inject 回调在声明后执�
   assert.deepEqual(names(core, 'conversation.input.activity'), ['voice-mode'], '已声明的 activity 未注册')
   assert.deepEqual(names(core, 'conversation.input.right'), ['voice-mode'], '已声明的 right 未注册')
   // 延迟声明后，pending 回调应执行（真实宿主在 declaration 出现时 reconcile）。
-  core.declare('conversation.input.dock', 'list')
+  core.declare('conversation.input.overlay', 'list')
   core.declare('shell.overlay', 'list')
   core.declare('settings.plugin.item', 'list')
   core.declare('settings.section', 'list')
   core.declare('plugins.bundle.config', 'keyed')
-  assert.deepEqual(names(core, 'conversation.input.dock'), ['voice-mode-status'], '延迟声明的 dock 未注册')
+  assert.deepEqual(names(core, 'conversation.input.overlay'), ['voice-mode-status'], '延迟声明的 overlay 状态浮窗槽未注册')
   assert.deepEqual(names(core, 'shell.overlay'), ['voice-mode-overlay'], '延迟声明的 overlay 未注册')
   assert.deepEqual(names(core, 'settings.plugin.item'), ['voice-mode'], '延迟声明的 settings.plugin.item 未注册')
   assert.deepEqual(names(core, 'settings.section'), ['voice-mode'], '延迟声明的 settings.section 未注册')
@@ -433,7 +433,7 @@ await t('#83-⑤ 源码锁：7 个槽位全部走 injectSlot，activity 显式 p
   for (const key of [
     'conversation.input.activity',
     'conversation.input.right',
-    'conversation.input.dock',
+    'conversation.input.overlay',
     'shell.overlay',
     'settings.plugin.item',
     'settings.section',

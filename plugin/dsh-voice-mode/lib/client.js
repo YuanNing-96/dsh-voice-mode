@@ -2673,6 +2673,8 @@ var zh = {
   // 批 7N 重做 5/5：明确「开启后下次进入语音会话即生效」——消除「点完为何不立即恢复」的预期差。
   descAutoResume: "\u5207\u6362\u56DE\u4E0A\u6B21\u8BED\u97F3\u4F1A\u8BDD\u65F6\u81EA\u52A8\u6062\u590D\u8BED\u97F3\u6A21\u5F0F\uFF08\u9ED8\u8BA4\u5173\uFF1B\u5F00\u542F\u540E\u4E0B\u6B21\u8FDB\u5165\u8BED\u97F3\u4F1A\u8BDD\u5373\u751F\u6548\u2014\u2014\u81EA\u52A8\u8FDB\u5165\u8BED\u97F3\u6A21\u5F0F + \u6062\u590D\u4E0A\u6B21\u4F1A\u8BDD\uFF1B\u5173\u95ED\u5219\u9700\u624B\u52A8\u6309 Ctrl+Shift+V \u91CD\u65B0\u8FDB\u5165\uFF09",
   descSpokenFormat: "\u8BED\u97F3\u4F1A\u8BDD\u6CE8\u5165\u53E3\u8BED\u5316\u63D0\u793A\u8BCD\uFF08\u56DE\u590D\u53E3\u8BED\u5316\u3001\u77ED\u53E5\u3001\u4E0D\u7528 Markdown \u6392\u7248\u7B26\u53F7\uFF0C\u6717\u8BFB\u66F4\u987A\u66F4\u5FEB\uFF1B\u9ED8\u8BA4\u5F00\uFF0C\u6539\u52A8\u5373\u65F6\u751F\u6548\uFF09",
+  descSpokenPromptEnter: "\u8FDB\u5165\u8BED\u97F3\u5BF9\u8BDD\u671F\u95F4\u6CE8\u5165\u7684\u63D0\u793A\u8BCD\uFF1B\u7559\u7A7A\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4\u6587\u672C\u3002",
+  descSpokenPromptExit: "\u9000\u51FA\u8BED\u97F3\u5BF9\u8BDD\u540E\uFF0C\u5728\u4E0B\u4E00\u6761\u56DE\u590D\u524D\u6CE8\u5165\u7684\u63D0\u793A\u8BCD\uFF1B\u7559\u7A7A\u4F7F\u7528\u5185\u7F6E\u9ED8\u8BA4\u6587\u672C\u3002",
   descSenseVoice: "\u8BC6\u522B\u6A21\u5F0F\uFF1A\u5F00 = \u51C6\u786E\u6A21\u5F0F\uFF08SenseVoice \u5B9A\u7A3F\uFF0C\u5E26\u6807\u70B9+\u6570\u5B57\u5F52\u4E00\u5316\uFF0C\u957F\u53E5\u5728 CPU \u4E0A\u53EF\u80FD\u7B49\u6570\u79D2\uFF09\uFF1B\u5173 = \u5FEB\u901F\u6A21\u5F0F\uFF08\u6D41\u5F0F\u7ED3\u679C\u76F4\u63A5\u5B9A\u7A3F\uFF0C\u4E0D\u7B49 228MB \u91CD\u8BD1\u6A21\u578B\uFF0C\u51C6\u786E\u5EA6\u7565\u964D\uFF09\u3002\u5173\u95ED\u540E\u82E5\u8981\u8BF4\u82F1\u6587\uFF0C\u8BF7\u5148\u628A\u300C\u6D41\u5F0F\u8BC6\u522B\u8BED\u8A00\u300D\u8BBE\u4E3A English\uFF0C\u5426\u5219\u5B9A\u7A3F\u4E5F\u4F1A\u6CBF\u7528\u4E2D\u6587\u6D41\u5F0F\u6A21\u578B",
   descStreamingAsrModel: "\u5B9E\u65F6\u5B57\u5E55\u3001\u5524\u9192\u8BCD\u4E0E\u77ED\u5E94\u7B54\u8BA9\u4F4D\u4F7F\u7528\u7684\u8BC6\u522B\u8BED\u8A00\u3002\u4E2D\u6587\uFF08\u9ED8\u8BA4\uFF09/ English\uFF08\u7EA6 71MB\uFF1B\u672A\u4E0B\u8F7D\u65F6\u9996\u6B21\u82F1\u6587\u8BC6\u522B\u4F1A\u81EA\u52A8\u4E0B\u8F7D\uFF1B\u5B57\u5E55\u7EA6\u6BCF 1.3 \u79D2\u5237\u65B0\u4E00\u6B21\uFF09\u3002\u53EA\u5F71\u54CD\u6D41\u5F0F\u9636\u6BB5\uFF1ASenseVoice \u5B9A\u7A3F\u4ECD\u81EA\u52A8\u8BC6\u522B\u8BED\u8A00\uFF1B\u5173\u95ED SenseVoice \u65F6\u5B9A\u7A3F\u4E5F\u4F7F\u7528\u8FD9\u91CC\u7684\u6A21\u578B\u3002\u4E2D\u82F1\u6DF7\u8BF4\u8BF7\u9009\u4E3B\u8981\u8BED\u8A00\uFF1B\u82F1\u6587\u9996\u6B21\u4E0B\u8F7D\u5B8C\u6210\u540E\u4ECE\u4E0B\u6B21\u8BC6\u522B\u751F\u6548\uFF08\u5F53\u524D\u8FD9\u53E5\u8BF4\u5B8C\u540E\u5207\u6362\uFF09\u3002",
   descReadAloud: "\u8BED\u97F3\u6A21\u5F0F=\u53EA\u5728\u8BED\u97F3\u6A21\u5F0F\u91CC\u6717\u8BFB\uFF08\u9ED8\u8BA4\uFF09\uFF1B\u603B\u662F=\u5F53\u524D\u4F1A\u8BDD\u7684\u6BCF\u6761\u56DE\u590D\u90FD\u6717\u8BFB\uFF08\u542B\u6253\u5B57\u53D1\u9001\u7684\uFF09\uFF1B\u5173\u95ED=\u4ECE\u4E0D\u6717\u8BFB",
@@ -2891,6 +2893,12 @@ var zh = {
   streamingAsrZh: "\u4E2D\u6587",
   streamingAsrEn: "English",
   spokenFormatLabel: "\u53E3\u8BED\u5316\u63D0\u793A\u8BCD",
+  spokenPromptEnterLabel: "\u8FDB\u5165\u63D0\u793A\u8BCD",
+  spokenPromptExitLabel: "\u9000\u51FA\u63D0\u793A\u8BCD",
+  spokenPromptEnterSummary: "\u8FDB\u5165\u63D0\u793A\u8BCD\uFF08\u5C55\u5F00\u7F16\u8F91\uFF09",
+  spokenPromptExitSummary: "\u9000\u51FA\u63D0\u793A\u8BCD\uFF08\u5C55\u5F00\u7F16\u8F91\uFF09",
+  promptResetDefault: "\u6062\u590D\u9ED8\u8BA4",
+  spokenPromptHint: "\u4E24\u4E2A\u63D0\u793A\u8BCD\u90FD\u53EA\u5728\u5F53\u524D\u8BED\u97F3\u5BF9\u8BDD\u4F1A\u8BDD\u91CC\u751F\u6548\uFF1B\u9000\u51FA\u540E\u6A21\u578B\u4F1A\u5728\u4E0B\u4E00\u6761\u56DE\u590D\u770B\u5230\u9000\u51FA\u63D0\u793A\u8BCD\uFF0C\u4E0D\u518D\u7EE7\u7EED\u6CBF\u7528\u53E3\u8BED\u5316\u98CE\u683C\u3002",
   silenceMsLabel: "\u9759\u97F3\u505C\u987F",
   idleTimeoutMinutesLabel: "\u7A7A\u95F2\u8D85\u65F6",
   modelHostLabel: "\u6A21\u578B\u955C\u50CF",
@@ -3189,6 +3197,8 @@ var en = {
   // 批 7N 重做 5/5：clarify that toggling takes effect on next session entry (not the current one).
   descAutoResume: "Auto-resume voice mode when switching back to the last voice session (default off; takes effect on next session entry \u2014 auto-enters voice mode and restores the last session; when disabled, you must press Ctrl+Shift+V to re-enter)",
   descSpokenFormat: "Inject spoken-format prompt into voice replies (colloquial, short sentences, no Markdown; default on, live)",
+  descSpokenPromptEnter: "Prompt injected while a voice conversation is active; leave empty to use the built-in default.",
+  descSpokenPromptExit: "Prompt injected before the next reply after leaving a voice conversation; leave empty to use the built-in default.",
   descSenseVoice: "Recognition mode: on = accurate mode (SenseVoice finalization with punctuation + ITN; long utterances may take seconds on CPU); off = fast mode (streaming result finalized directly, skips the 228 MB re-transcription model, slightly less accurate). If you turn this off and speak English, set Streaming recognition language to English first; otherwise English speech is finalized by the Chinese streaming model",
   descStreamingAsrModel: "Recognition language for live captions, wake word and short-reply yielding. Chinese (default) / English (~71 MB; downloads automatically on the first English recognition if missing; captions refresh about every 1.3 s). Streaming stage only: SenseVoice finalization still auto-detects language; with SenseVoice off, the final also uses this model. For mixed Chinese/English speech, choose your main language; applies on the next recognition after the English model is ready (switches after the current utterance finishes).",
   descReadAloud: "Voice mode = read replies only in voice mode (default); Always = read every reply in the current session, typed ones included; Off = never read aloud",
@@ -3398,6 +3408,12 @@ var en = {
   streamingAsrZh: "Chinese",
   streamingAsrEn: "English",
   spokenFormatLabel: "Spoken-style prompt",
+  spokenPromptEnterLabel: "Enter prompt",
+  spokenPromptExitLabel: "Exit prompt",
+  spokenPromptEnterSummary: "Enter prompt (expand to edit)",
+  spokenPromptExitSummary: "Exit prompt (expand to edit)",
+  promptResetDefault: "Restore default",
+  spokenPromptHint: "Both prompts apply only to the current voice conversation; after you exit, the next reply sees the exit prompt so the model returns to its normal style.",
   silenceMsLabel: "Silence pause",
   idleTimeoutMinutesLabel: "Idle timeout",
   modelHostLabel: "Model mirror",
@@ -4061,6 +4077,14 @@ function voiceLangHint(engine, voice) {
   if (lang() === "zh" && /^en-/i.test(v)) return " " + t("voiceHintEnglishVoice");
   return "";
 }
+
+// src/prompts.ts
+var ZH = "\u3010\u8BED\u97F3\u6A21\u5F0F\u3011\u5F53\u524D\u56DE\u590D\u4F1A\u88AB\u8BED\u97F3\u6717\u8BFB\uFF0C\u8BF7\u59CB\u7EC8\u7528\u7528\u6237\u6240\u7528\u8BED\u8A00\u3001\u4EE5\u53E3\u8BED\u5316\u7684\u77ED\u53E5\u76F4\u63A5\u56DE\u7B54\uFF0C\u50CF\u9762\u5BF9\u9762\u804A\u5929\u4E00\u6837\u81EA\u7136\uFF0C\u907F\u514D\u4E66\u9762\u8BED\u548C\u957F\u96BE\u53E5\u3002\u4E0D\u8981\u4F7F\u7528\u4EFB\u4F55 Markdown \u6216\u6392\u7248\u7B26\u53F7\u3002\u9700\u8981\u5206\u70B9\u8BF4\u660E\u65F6\u7528\u300C\u7B2C\u4E00\u3001\u7B2C\u4E8C\u300D\u6216\u8FDE\u8D2F\u7684\u77ED\u53E5\u8868\u8FBE\uFF1B\u9664\u975E\u7528\u6237\u660E\u786E\u8981\u6C42\uFF0C\u4E0D\u8981\u8F93\u51FA\u4EE3\u7801\u7247\u6BB5\u3001\u5B8C\u6574 URL \u6216\u5197\u957F\u5B9A\u4E49\u3002\u56DE\u7B54\u7B80\u6D01\u76F4\u63A5\uFF0C\u4E0D\u8981\u91CD\u590D\u548C\u5BD2\u6684\u3002\u5982\u679C\u7528\u6237\u5728\u4F60\u6717\u8BFB\u65F6\u63D2\u8BDD\uFF0C\u7ACB\u5373\u505C\u6B62\u5F53\u524D\u53E5\uFF0C\u628A\u8BDD\u8F6E\u8BA9\u7ED9\u7528\u6237\u3002";
+var EN = '[Voice mode] The current reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, directly and naturally, as if talking face to face; avoid written-style phrasing and long, complex sentences. Do not use any Markdown or formatting symbols. When you need to list points, say them as "first, second" or as connected short sentences; unless the user explicitly asks, do not output code snippets, full URLs or lengthy definitions. Keep answers concise and direct; no repetition or pleasantries. If the user interrupts while you are being read aloud, stop the current sentence immediately and yield the turn.';
+var ZH_EXIT = "\u3010\u9000\u51FA\u8BED\u97F3\u6A21\u5F0F\u3011\u8BED\u97F3\u6A21\u5F0F\u5DF2\u7ED3\u675F\u3002\u63A5\u4E0B\u6765\u7684\u56DE\u590D\u8BF7\u6062\u590D\u6B63\u5E38\u4E66\u9762\u8868\u8FBE\uFF0C\u53EF\u4EE5\u4F7F\u7528 Markdown\u3001\u5217\u8868\u548C\u5FC5\u8981\u7684\u7EC6\u8282\uFF0C\u4E0D\u9700\u8981\u4E3A\u4E86\u6717\u8BFB\u800C\u523B\u610F\u53E3\u8BED\u5316\u6216\u538B\u7F29\u5185\u5BB9\u3002";
+var EN_EXIT = "[Exit voice mode] The voice conversation has ended. For subsequent replies, return to normal written style; you may use Markdown, lists and necessary detail \u2014 no need to keep sentences colloquial or compressed for read-aloud.";
+var spokenPrompt = (lang2) => lang2 === "en" ? EN : ZH;
+var spokenExitPrompt = (lang2) => lang2 === "en" ? EN_EXIT : ZH_EXIT;
 
 // node_modules/.pnpm/@deepseek-ai+cosmokit@1.10.1/node_modules/@deepseek-ai/cosmokit/lib/index.js
 function isNullable(value) {
@@ -5374,6 +5398,80 @@ function TextField({
       onKeyDown: (e) => {
         if (e.key === "Enter") commit();
       }
+    }
+  );
+}
+function PromptEditor({
+  score,
+  field,
+  value,
+  fallback,
+  label,
+  summary
+}) {
+  const custom = typeof value === "string" && value.trim() ? value : "";
+  const effective = custom || fallback;
+  const [draft, setDraft] = (0, import_react2.useState)(effective);
+  (0, import_react2.useEffect)(() => {
+    setDraft(effective);
+  }, [value, fallback]);
+  const commit = () => {
+    const next = draft.trim() === fallback.trim() ? "" : draft;
+    if (next !== custom) void score.set(field, next);
+  };
+  return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(
+    "details",
+    {
+      style: {
+        margin: "2px 0 6px",
+        padding: "8px 10px",
+        border: `1px solid ${t2.border}`,
+        borderRadius: 10,
+        background: "var(--dsw-alias-bg-layer-2)"
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("summary", { style: { cursor: "pointer", fontSize: 12.5, color: t2.label, fontWeight: 500 }, children: summary }),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "textarea",
+          {
+            "aria-label": label,
+            value: draft,
+            rows: 6,
+            onChange: (e) => setDraft(e.target.value),
+            onBlur: commit,
+            style: {
+              ...inputStyle,
+              width: "100%",
+              maxWidth: "none",
+              minHeight: 140,
+              marginTop: 8,
+              resize: "vertical",
+              fontFamily: "inherit",
+              lineHeight: "20px"
+            }
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { display: "flex", justifyContent: "flex-end", marginTop: 6 }, children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+          "button",
+          {
+            type: "button",
+            onClick: () => {
+              setDraft(fallback);
+              void score.set(field, "");
+            },
+            style: {
+              border: `1px solid ${t2.border}`,
+              background: "transparent",
+              color: t2.label,
+              borderRadius: 6,
+              padding: "3px 10px",
+              fontSize: 11.5,
+              cursor: "pointer"
+            },
+            children: t("promptResetDefault")
+          }
+        ) })
+      ]
     }
   );
 }
@@ -7333,6 +7431,7 @@ function VoiceSettingsCard({
   const inputMode = value.finalProvider === "streaming" ? "streaming" : value.streamingDraft === false ? "nonstreaming" : "hybrid";
   const inputModeProvider = value.finalProvider === "openai" ? "openai" : "local";
   const voiceMode = value.voiceMode === "input" ? "input" : value.voiceMode === "read" ? "read" : "both";
+  const promptLang = activeLocale().startsWith("zh") ? "zh" : "en";
   const setInputMode = (mode) => {
     const provider = mode === "streaming" ? "streaming" : inputModeProvider;
     void Promise.all([
@@ -7720,6 +7819,29 @@ function VoiceSettingsCard({
             }
           ),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "spokenFormat", desc: t("descSpokenFormat"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "spokenFormat", checked: value.spokenFormat !== false, score: scope }) }),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            PromptEditor,
+            {
+              score: scope,
+              field: "spokenPromptEnter",
+              value: value.spokenPromptEnter,
+              fallback: spokenPrompt(promptLang),
+              label: t("spokenPromptEnterLabel"),
+              summary: t("spokenPromptEnterSummary")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)(
+            PromptEditor,
+            {
+              score: scope,
+              field: "spokenPromptExit",
+              value: value.spokenPromptExit,
+              fallback: spokenExitPrompt(promptLang),
+              label: t("spokenPromptExitLabel"),
+              summary: t("spokenPromptExitSummary")
+            }
+          ),
+          /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", { style: { fontSize: 11.5, lineHeight: "17px", color: t2.term, padding: "0 0 6px" }, children: t("spokenPromptHint") }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "highlightEnabled", desc: t("descHighlight"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "highlightEnabled", checked: value.highlightEnabled !== false, score: scope }) }),
           /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Row, { name: "readCurrentReply", desc: t("descReadCurrentReply"), children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CheckRow, { field: "readCurrentReply", checked: Boolean(value.readCurrentReply), score: scope }) })
         ] }) : null,
@@ -8538,10 +8660,10 @@ function apply(ctx) {
     )
   );
   injectSlot(
-    "conversation.input.dock",
+    "conversation.input.overlay",
     () => ctx.slots.register(
       {
-        name: "conversation.input.dock",
+        name: "conversation.input.overlay",
         id: "voice-mode-status",
         order: 10,
         inject: () => ({ bus })
@@ -13395,95 +13517,112 @@ function VoiceStatusPill({ bus, sessionId }) {
   const stateText = b.ui.error ? b.ui.error : b.ui.notice ? b.ui.notice : b.ui.idleWarn ? t("idleWarn30s") : b.ui.state === "loading-model" ? t("loadingModel") : b.ui.state === "transcribing" ? t("recognizing") : b.ui.holding ? t("barHolding", { release }) : b.ui.playing ? t("reading") : b.ui.turn === "agent-speaking" ? t("thinking") : b.ui.state === "wake" ? t("sayWake").replace("{wake}", b.ui.wakeWord || t("wakeWord")) : b.ui.mode === "hold" ? t("barHold", { release }) : b.ui.mode === "once" ? t("barOnce") : t("barListening");
   const dot = b.ui.error ? "var(--dsw-alias-state-error-primary, #cf222e)" : b.ui.playing || b.ui.turn === "agent-speaking" ? "var(--dsw-alias-state-business-primary, #0969da)" : "var(--dsw-alias-state-success-primary, #2ea043)";
   const detail = b.ui.error || b.ui.notice || stateText;
-  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { "data-dshvm": "status-pill-wrap", style: { position: "relative", display: "flex", flexDirection: "column", alignItems: "flex-start" }, children: [
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-      "button",
-      {
-        type: "button",
-        "data-dshvm": "status-pill",
-        "aria-expanded": expanded,
-        "aria-label": `${stateText}${expanded ? "" : " \xB7 " + t("statusPillHint")}`,
-        onClick: () => setExpanded((v) => !v),
-        style: {
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          maxWidth: "100%",
-          padding: "4px 9px",
-          borderRadius: 999,
-          border: "1px solid var(--dsw-alias-border-l2)",
-          background: "var(--dsw-alias-bg-layer-2)",
-          color: "var(--dsw-alias-label-primary)",
-          fontSize: 11.5,
-          lineHeight: "16px",
-          cursor: "pointer",
-          boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)"
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": "true", style: { width: 6, height: 6, borderRadius: 999, background: dot, flexShrink: 0 } }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: stateText }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": "true", style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 10 }, children: expanded ? "\u2303" : "\u2304" })
-        ]
-      }
-    ),
-    /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "status", "aria-live": "polite", "aria-atomic": "true", style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }, children: detail }),
-    expanded && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
-      "div",
-      {
-        role: "region",
-        "aria-label": t("statusPillDetail"),
-        style: {
-          marginTop: 6,
-          maxWidth: "min(360px, 80vw)",
-          padding: "9px 11px",
-          borderRadius: 10,
-          border: "1px solid var(--dsw-alias-border-l2)",
-          background: "var(--dsw-alias-bg-layer-3)",
-          color: "var(--dsw-alias-label-secondary)",
-          fontSize: 11.5,
-          lineHeight: "17px",
-          boxShadow: "0 8px 22px rgba(0, 0, 0, 0.14)"
-        },
-        children: [
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { color: b.ui.error ? "var(--dsw-alias-state-error-primary)" : "var(--dsw-alias-label-primary)", fontWeight: 600 }, children: stateText }),
-          b.ui.model && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 3, fontVariantNumeric: "tabular-nums" }, children: [
-            t("loadingModel"),
-            " ",
-            b.ui.model.file,
-            " ",
-            b.ui.model.percent,
-            "%"
-          ] }),
-          detail !== stateText && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { marginTop: 3, overflowWrap: "anywhere" }, children: detail }),
-          /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 }, children: [
-            b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-              "button",
-              {
-                type: "button",
-                "data-dshvm": "skip",
-                "aria-label": t("skipReading"),
-                onClick: () => bus.skipSentence(),
-                style: { border: "none", background: "transparent", color: "var(--dsw-alias-label-secondary)", cursor: "pointer", padding: 0, fontSize: 11.5 },
-                children: t("skipReading")
-              }
-            ),
-            /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
-              "button",
-              {
-                type: "button",
-                onClick: () => {
-                  if (exitModeExternal) exitModeExternal();
-                  else void bus.exit(sessionId);
-                },
-                style: { marginLeft: "auto", border: "none", background: "transparent", color: "var(--dsw-alias-label-secondary)", cursor: "pointer", padding: 0, fontSize: 11.5 },
-                children: t("exit")
-              }
-            )
-          ] })
-        ]
-      }
-    )
-  ] });
+  return /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+    "div",
+    {
+      "data-dshvm": "status-pill-wrap",
+      style: {
+        position: "absolute",
+        top: 0,
+        left: 10,
+        zIndex: 30,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "flex-start"
+      },
+      children: [
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+          "button",
+          {
+            type: "button",
+            "data-dshvm": "status-pill",
+            "aria-expanded": expanded,
+            "aria-label": `${stateText}${expanded ? "" : " \xB7 " + t("statusPillHint")}`,
+            onClick: () => setExpanded((v) => !v),
+            style: {
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              maxWidth: "100%",
+              padding: "4px 9px",
+              borderRadius: 999,
+              border: "1px solid var(--dsw-alias-border-l2)",
+              background: "var(--dsw-alias-bg-layer-2)",
+              color: "var(--dsw-alias-label-primary)",
+              fontSize: 11.5,
+              lineHeight: "16px",
+              cursor: "pointer",
+              // 卡片顶边是 overlay 容器的 top=0；按钮上移半高，中心正好落在左上边框上。
+              transform: "translateY(-50%)",
+              boxShadow: "0 1px 3px rgba(0, 0, 0, 0.06)"
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": "true", style: { width: 6, height: 6, borderRadius: 999, background: dot, flexShrink: 0 } }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, children: stateText }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { "aria-hidden": "true", style: { color: "var(--dsw-alias-label-tertiary)", fontSize: 10 }, children: expanded ? "\u2303" : "\u2304" })
+            ]
+          }
+        ),
+        /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("span", { role: "status", "aria-live": "polite", "aria-atomic": "true", style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }, children: detail }),
+        expanded && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)(
+          "div",
+          {
+            role: "region",
+            "aria-label": t("statusPillDetail"),
+            style: {
+              marginTop: 16,
+              maxWidth: "min(360px, 80vw)",
+              padding: "9px 11px",
+              borderRadius: 10,
+              border: "1px solid var(--dsw-alias-border-l2)",
+              background: "var(--dsw-alias-bg-layer-3)",
+              color: "var(--dsw-alias-label-secondary)",
+              fontSize: 11.5,
+              lineHeight: "17px",
+              boxShadow: "0 8px 22px rgba(0, 0, 0, 0.14)"
+            },
+            children: [
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { color: b.ui.error ? "var(--dsw-alias-state-error-primary)" : "var(--dsw-alias-label-primary)", fontWeight: 600 }, children: stateText }),
+              b.ui.model && /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { marginTop: 3, fontVariantNumeric: "tabular-nums" }, children: [
+                t("loadingModel"),
+                " ",
+                b.ui.model.file,
+                " ",
+                b.ui.model.percent,
+                "%"
+              ] }),
+              detail !== stateText && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)("div", { style: { marginTop: 3, overflowWrap: "anywhere" }, children: detail }),
+              /* @__PURE__ */ (0, import_jsx_runtime2.jsxs)("div", { style: { display: "flex", flexWrap: "wrap", gap: 6, marginTop: 7 }, children: [
+                b.ui.playing && /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    "data-dshvm": "skip",
+                    "aria-label": t("skipReading"),
+                    onClick: () => bus.skipSentence(),
+                    style: { border: "none", background: "transparent", color: "var(--dsw-alias-label-secondary)", cursor: "pointer", padding: 0, fontSize: 11.5 },
+                    children: t("skipReading")
+                  }
+                ),
+                /* @__PURE__ */ (0, import_jsx_runtime2.jsx)(
+                  "button",
+                  {
+                    type: "button",
+                    onClick: () => {
+                      if (exitModeExternal) exitModeExternal();
+                      else void bus.exit(sessionId);
+                    },
+                    style: { marginLeft: "auto", border: "none", background: "transparent", color: "var(--dsw-alias-label-secondary)", cursor: "pointer", padding: 0, fontSize: 11.5 },
+                    children: t("exit")
+                  }
+                )
+              ] })
+            ]
+          }
+        )
+      ]
+    }
+  );
 }
 function VoiceStatusBar({ bus, sessionId }) {
   useLang();

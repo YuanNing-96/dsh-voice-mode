@@ -12,24 +12,30 @@ export type PromptLang = 'zh' | 'en'
 
 const ZH =
   '【语音模式】当前回复会被语音朗读，请始终用用户所用语言、以口语化的短句直接回答，像面对面聊天一样自然，避免书面语和长难句。' +
-  '不要使用任何 Markdown 或排版符号（星号、下划线、反引号、井号、列表与表格标记、代码块等）。' +
-  '需要分点说明时用「第一、第二」或连贯的短句表达；除非用户明确要求，不要输出代码片段、完整 URL 或冗长定义，用一两句话概括含义即可。' +
+  '不要使用任何 Markdown 或排版符号。' +
+  '需要分点说明时用「第一、第二」或连贯的短句表达；除非用户明确要求，不要输出代码片段、完整 URL 或冗长定义。' +
   '回答简洁直接，不要重复和寒暄。' +
-  // 批 5 / ADR-0008 Phase 1 让位 prompt（#2）：与 onBackchannel 客户端行为配合——朗读期用户说「嗯/对」客户端会自动让位；
-  // 提示词教模型被让位后留停顿、不连问。
-  '如果用户在你朗读时插话（哪怕只是「嗯/对」这样的短应答），立即停止当前句，把话轮让给用户；回答后留出停顿，不要连问两个问题；用户沉默时不要主动找新话题。'
+  '如果用户在你朗读时插话，立即停止当前句，把话轮让给用户。'
 
 const EN =
-  '[Voice mode] Your reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, ' +
+  '[Voice mode] The current reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, ' +
   'directly and naturally, as if talking face to face; avoid written-style phrasing and long, complex sentences. ' +
-  'Do not use any Markdown or formatting symbols (asterisks, underscores, backticks, hash signs, list or table markup, code blocks, etc.). ' +
+  'Do not use any Markdown or formatting symbols. ' +
   'When you need to list points, say them as "first, second" or as connected short sentences; unless the user explicitly asks, ' +
-  'do not output code snippets, full URLs or lengthy definitions — summarize the meaning in a sentence or two. ' +
+  'do not output code snippets, full URLs or lengthy definitions. ' +
   'Keep answers concise and direct; no repetition or pleasantries. ' +
-  'If the user interrupts while you are being read aloud (even with a short acknowledgment like "uh-huh" or "yeah"), stop the current sentence immediately and yield the turn; ' +
-  'leave a pause after answering and never ask two questions in a row; when the user is silent, do not bring up a new topic on your own.'
+  'If the user interrupts while you are being read aloud, stop the current sentence immediately and yield the turn.'
+
+const ZH_EXIT =
+  '【退出语音模式】语音模式已结束。接下来的回复请恢复正常书面表达，可以使用 Markdown、列表和必要的细节，' +
+  '不需要为了朗读而刻意口语化或压缩内容。'
+
+const EN_EXIT =
+  '[Exit voice mode] The voice conversation has ended. For subsequent replies, return to normal written style; ' +
+  'you may use Markdown, lists and necessary detail — no need to keep sentences colloquial or compressed for read-aloud.'
 
 export const spokenPrompt = (lang: PromptLang): string => (lang === 'en' ? EN : ZH)
+export const spokenExitPrompt = (lang: PromptLang): string => (lang === 'en' ? EN_EXIT : ZH_EXIT)
 
 /** 把客户端上报的界面语言归并为 PromptLang：以 zh 开头 → zh；其它非空 → en；缺失/非法 → zh（旧客户端兼容）。 */
 export function normalizePromptLang(raw: unknown): PromptLang {

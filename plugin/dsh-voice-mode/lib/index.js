@@ -3978,6 +3978,8 @@ var en = {
   // 批 7N 重做 5/5：clarify that toggling takes effect on next session entry (not the current one).
   descAutoResume: "Auto-resume voice mode when switching back to the last voice session (default off; takes effect on next session entry \u2014 auto-enters voice mode and restores the last session; when disabled, you must press Ctrl+Shift+V to re-enter)",
   descSpokenFormat: "Inject spoken-format prompt into voice replies (colloquial, short sentences, no Markdown; default on, live)",
+  descSpokenPromptEnter: "Prompt injected while a voice conversation is active; leave empty to use the built-in default.",
+  descSpokenPromptExit: "Prompt injected before the next reply after leaving a voice conversation; leave empty to use the built-in default.",
   descSenseVoice: "Recognition mode: on = accurate mode (SenseVoice finalization with punctuation + ITN; long utterances may take seconds on CPU); off = fast mode (streaming result finalized directly, skips the 228 MB re-transcription model, slightly less accurate). If you turn this off and speak English, set Streaming recognition language to English first; otherwise English speech is finalized by the Chinese streaming model",
   descStreamingAsrModel: "Recognition language for live captions, wake word and short-reply yielding. Chinese (default) / English (~71 MB; downloads automatically on the first English recognition if missing; captions refresh about every 1.3 s). Streaming stage only: SenseVoice finalization still auto-detects language; with SenseVoice off, the final also uses this model. For mixed Chinese/English speech, choose your main language; applies on the next recognition after the English model is ready (switches after the current utterance finishes).",
   descReadAloud: "Voice mode = read replies only in voice mode (default); Always = read every reply in the current session, typed ones included; Off = never read aloud",
@@ -4187,6 +4189,12 @@ var en = {
   streamingAsrZh: "Chinese",
   streamingAsrEn: "English",
   spokenFormatLabel: "Spoken-style prompt",
+  spokenPromptEnterLabel: "Enter prompt",
+  spokenPromptExitLabel: "Exit prompt",
+  spokenPromptEnterSummary: "Enter prompt (expand to edit)",
+  spokenPromptExitSummary: "Exit prompt (expand to edit)",
+  promptResetDefault: "Restore default",
+  spokenPromptHint: "Both prompts apply only to the current voice conversation; after you exit, the next reply sees the exit prompt so the model returns to its normal style.",
   silenceMsLabel: "Silence pause",
   idleTimeoutMinutesLabel: "Idle timeout",
   modelHostLabel: "Model mirror",
@@ -4254,9 +4262,12 @@ function usesBilingualSample2(value) {
 }
 
 // src/prompts.ts
-var ZH = "\u3010\u8BED\u97F3\u6A21\u5F0F\u3011\u5F53\u524D\u56DE\u590D\u4F1A\u88AB\u8BED\u97F3\u6717\u8BFB\uFF0C\u8BF7\u59CB\u7EC8\u7528\u7528\u6237\u6240\u7528\u8BED\u8A00\u3001\u4EE5\u53E3\u8BED\u5316\u7684\u77ED\u53E5\u76F4\u63A5\u56DE\u7B54\uFF0C\u50CF\u9762\u5BF9\u9762\u804A\u5929\u4E00\u6837\u81EA\u7136\uFF0C\u907F\u514D\u4E66\u9762\u8BED\u548C\u957F\u96BE\u53E5\u3002\u4E0D\u8981\u4F7F\u7528\u4EFB\u4F55 Markdown \u6216\u6392\u7248\u7B26\u53F7\uFF08\u661F\u53F7\u3001\u4E0B\u5212\u7EBF\u3001\u53CD\u5F15\u53F7\u3001\u4E95\u53F7\u3001\u5217\u8868\u4E0E\u8868\u683C\u6807\u8BB0\u3001\u4EE3\u7801\u5757\u7B49\uFF09\u3002\u9700\u8981\u5206\u70B9\u8BF4\u660E\u65F6\u7528\u300C\u7B2C\u4E00\u3001\u7B2C\u4E8C\u300D\u6216\u8FDE\u8D2F\u7684\u77ED\u53E5\u8868\u8FBE\uFF1B\u9664\u975E\u7528\u6237\u660E\u786E\u8981\u6C42\uFF0C\u4E0D\u8981\u8F93\u51FA\u4EE3\u7801\u7247\u6BB5\u3001\u5B8C\u6574 URL \u6216\u5197\u957F\u5B9A\u4E49\uFF0C\u7528\u4E00\u4E24\u53E5\u8BDD\u6982\u62EC\u542B\u4E49\u5373\u53EF\u3002\u56DE\u7B54\u7B80\u6D01\u76F4\u63A5\uFF0C\u4E0D\u8981\u91CD\u590D\u548C\u5BD2\u6684\u3002\u5982\u679C\u7528\u6237\u5728\u4F60\u6717\u8BFB\u65F6\u63D2\u8BDD\uFF08\u54EA\u6015\u53EA\u662F\u300C\u55EF/\u5BF9\u300D\u8FD9\u6837\u7684\u77ED\u5E94\u7B54\uFF09\uFF0C\u7ACB\u5373\u505C\u6B62\u5F53\u524D\u53E5\uFF0C\u628A\u8BDD\u8F6E\u8BA9\u7ED9\u7528\u6237\uFF1B\u56DE\u7B54\u540E\u7559\u51FA\u505C\u987F\uFF0C\u4E0D\u8981\u8FDE\u95EE\u4E24\u4E2A\u95EE\u9898\uFF1B\u7528\u6237\u6C89\u9ED8\u65F6\u4E0D\u8981\u4E3B\u52A8\u627E\u65B0\u8BDD\u9898\u3002";
-var EN = '[Voice mode] Your reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, directly and naturally, as if talking face to face; avoid written-style phrasing and long, complex sentences. Do not use any Markdown or formatting symbols (asterisks, underscores, backticks, hash signs, list or table markup, code blocks, etc.). When you need to list points, say them as "first, second" or as connected short sentences; unless the user explicitly asks, do not output code snippets, full URLs or lengthy definitions \u2014 summarize the meaning in a sentence or two. Keep answers concise and direct; no repetition or pleasantries. If the user interrupts while you are being read aloud (even with a short acknowledgment like "uh-huh" or "yeah"), stop the current sentence immediately and yield the turn; leave a pause after answering and never ask two questions in a row; when the user is silent, do not bring up a new topic on your own.';
+var ZH = "\u3010\u8BED\u97F3\u6A21\u5F0F\u3011\u5F53\u524D\u56DE\u590D\u4F1A\u88AB\u8BED\u97F3\u6717\u8BFB\uFF0C\u8BF7\u59CB\u7EC8\u7528\u7528\u6237\u6240\u7528\u8BED\u8A00\u3001\u4EE5\u53E3\u8BED\u5316\u7684\u77ED\u53E5\u76F4\u63A5\u56DE\u7B54\uFF0C\u50CF\u9762\u5BF9\u9762\u804A\u5929\u4E00\u6837\u81EA\u7136\uFF0C\u907F\u514D\u4E66\u9762\u8BED\u548C\u957F\u96BE\u53E5\u3002\u4E0D\u8981\u4F7F\u7528\u4EFB\u4F55 Markdown \u6216\u6392\u7248\u7B26\u53F7\u3002\u9700\u8981\u5206\u70B9\u8BF4\u660E\u65F6\u7528\u300C\u7B2C\u4E00\u3001\u7B2C\u4E8C\u300D\u6216\u8FDE\u8D2F\u7684\u77ED\u53E5\u8868\u8FBE\uFF1B\u9664\u975E\u7528\u6237\u660E\u786E\u8981\u6C42\uFF0C\u4E0D\u8981\u8F93\u51FA\u4EE3\u7801\u7247\u6BB5\u3001\u5B8C\u6574 URL \u6216\u5197\u957F\u5B9A\u4E49\u3002\u56DE\u7B54\u7B80\u6D01\u76F4\u63A5\uFF0C\u4E0D\u8981\u91CD\u590D\u548C\u5BD2\u6684\u3002\u5982\u679C\u7528\u6237\u5728\u4F60\u6717\u8BFB\u65F6\u63D2\u8BDD\uFF0C\u7ACB\u5373\u505C\u6B62\u5F53\u524D\u53E5\uFF0C\u628A\u8BDD\u8F6E\u8BA9\u7ED9\u7528\u6237\u3002";
+var EN = '[Voice mode] The current reply will be read aloud. Always answer in the language the user is using, in short conversational sentences, directly and naturally, as if talking face to face; avoid written-style phrasing and long, complex sentences. Do not use any Markdown or formatting symbols. When you need to list points, say them as "first, second" or as connected short sentences; unless the user explicitly asks, do not output code snippets, full URLs or lengthy definitions. Keep answers concise and direct; no repetition or pleasantries. If the user interrupts while you are being read aloud, stop the current sentence immediately and yield the turn.';
+var ZH_EXIT = "\u3010\u9000\u51FA\u8BED\u97F3\u6A21\u5F0F\u3011\u8BED\u97F3\u6A21\u5F0F\u5DF2\u7ED3\u675F\u3002\u63A5\u4E0B\u6765\u7684\u56DE\u590D\u8BF7\u6062\u590D\u6B63\u5E38\u4E66\u9762\u8868\u8FBE\uFF0C\u53EF\u4EE5\u4F7F\u7528 Markdown\u3001\u5217\u8868\u548C\u5FC5\u8981\u7684\u7EC6\u8282\uFF0C\u4E0D\u9700\u8981\u4E3A\u4E86\u6717\u8BFB\u800C\u523B\u610F\u53E3\u8BED\u5316\u6216\u538B\u7F29\u5185\u5BB9\u3002";
+var EN_EXIT = "[Exit voice mode] The voice conversation has ended. For subsequent replies, return to normal written style; you may use Markdown, lists and necessary detail \u2014 no need to keep sentences colloquial or compressed for read-aloud.";
 var spokenPrompt = (lang) => lang === "en" ? EN : ZH;
+var spokenExitPrompt = (lang) => lang === "en" ? EN_EXIT : ZH_EXIT;
 function normalizePromptLang(raw) {
   if (typeof raw !== "string" || raw === "" || raw.length > 32) return "zh";
   return /^zh(?:[-_]|$)/i.test(raw) ? "zh" : "en";
@@ -5243,7 +5254,9 @@ var respondJson2 = (res, status, payload) => {
   res.end(JSON.stringify(payload));
 };
 var VOICE_SPOKEN_SECTION = "voice-mode:spoken-format";
+var VOICE_SPOKEN_EXIT_SECTION = "voice-mode:spoken-exit-format";
 var VOICE_SPOKEN_SECTION_ORDER = 10300;
+var VOICE_SPOKEN_EXIT_SECTION_ORDER = 10301;
 var inject = ["webServer", "settings", "sessions"];
 var defaultModelCacheDir = () => process.platform === "win32" ? join7(process.env.LOCALAPPDATA ?? join7(homedir2(), "AppData", "Local"), "dsh-voice-mode", "models") : join7(homedir2(), ".cache", "dsh-voice-mode", "models");
 var VOICE_SETTINGS_DEFAULTS = {
@@ -5269,6 +5282,8 @@ var VOICE_SETTINGS_DEFAULTS = {
   shortcut: "Ctrl+Shift+V",
   composerShortcut: "Alt+Enter",
   spokenFormat: true,
+  spokenPromptEnter: "",
+  spokenPromptExit: "",
   streamingAsrModel: "zh",
   senseVoice: true,
   streamingDraft: true,
@@ -5334,6 +5349,8 @@ var DESC = {
   echoGateDb: en.descEchoGate,
   shortcut: en.descShortcut,
   spokenFormat: en.descSpokenFormat,
+  spokenPromptEnter: en.descSpokenPromptEnter,
+  spokenPromptExit: en.descSpokenPromptExit,
   streamingAsrModel: en.descStreamingAsrModel,
   senseVoice: en.descSenseVoice,
   streamingDraft: en.descStreamingDraft,
@@ -5402,6 +5419,8 @@ function createVoiceSettingsSchema(defs) {
     ),
     shortcut: z2.string().default(d.shortcut).description(DESC.shortcut),
     spokenFormat: z2.boolean().default(d.spokenFormat).description(DESC.spokenFormat),
+    spokenPromptEnter: z2.string().max(4e3).default(d.spokenPromptEnter).description(DESC.spokenPromptEnter),
+    spokenPromptExit: z2.string().max(4e3).default(d.spokenPromptExit).description(DESC.spokenPromptExit),
     streamingAsrModel: z2.union([z2.const("zh"), z2.const("en")]).default(d.streamingAsrModel).description(DESC.streamingAsrModel),
     senseVoice: z2.boolean().default(d.senseVoice).description(DESC.senseVoice),
     streamingDraft: z2.boolean().default(d.streamingDraft).description(DESC.streamingDraft),
@@ -5526,6 +5545,8 @@ var Config = z2.object({
   shortcut: z2.string().default("Ctrl+Shift+V"),
   composerShortcut: z2.string().default("Alt+Enter"),
   spokenFormat: z2.boolean().default(true),
+  spokenPromptEnter: z2.string().max(4e3).default(""),
+  spokenPromptExit: z2.string().max(4e3).default(""),
   streamingAsrModel: z2.union([z2.const("zh"), z2.const("en")]).default("zh"),
   senseVoice: z2.boolean().default(true),
   streamingDraft: z2.boolean().default(true),
@@ -5582,6 +5603,8 @@ function voiceSettingsFromConfig(config) {
     shortcut,
     composerShortcut,
     spokenFormat,
+    spokenPromptEnter,
+    spokenPromptExit,
     streamingAsrModel,
     senseVoice,
     streamingDraft,
@@ -5632,6 +5655,8 @@ function voiceSettingsFromConfig(config) {
     shortcut,
     composerShortcut,
     spokenFormat,
+    spokenPromptEnter,
+    spokenPromptExit,
     streamingAsrModel,
     senseVoice,
     streamingDraft,
@@ -5675,6 +5700,10 @@ function apply(ctx, config) {
   let focusedTabId = null;
   let activeTabId = null;
   let activeVoiceLang = "zh";
+  const exitPromptPending = /* @__PURE__ */ new Map();
+  const markVoiceExit = (sessionId) => {
+    if (vset.spokenFormat) exitPromptPending.set(sessionId, activeVoiceLang);
+  };
   let ownerYieldTimer = null;
   const readMuted = /* @__PURE__ */ new Map();
   const turnOfSession = /* @__PURE__ */ new Map();
@@ -6080,6 +6109,7 @@ function apply(ctx, config) {
     const sid = activeVoiceSession;
     if (!sid) return;
     if (expectedSid !== void 0 && expectedSid !== sid) return;
+    markVoiceExit(sid);
     activeVoiceSession = null;
     activeTabId = null;
     queue.cancel(sid);
@@ -6088,15 +6118,32 @@ function apply(ctx, config) {
     broadcast("mode", { active: null, ownerTabId: activeTabId });
   };
   ctx.on("system-prompt/assemble", (assembly, context, next) => {
-    if (!config.enabled || !vset.spokenFormat) return next();
+    if (!config.enabled) return next();
     const agentId = context.agent?.id;
-    if (agentId !== void 0 && agentId === activeVoiceSession) {
-      const spokenSection = {
-        name: VOICE_SPOKEN_SECTION,
-        text: spokenPrompt(activeVoiceLang),
-        order: VOICE_SPOKEN_SECTION_ORDER
-      };
-      assembly.sections.push(spokenSection);
+    if (agentId === void 0) return next();
+    if (agentId === activeVoiceSession) {
+      exitPromptPending.delete(agentId);
+      if (vset.spokenFormat) {
+        const spokenSection = {
+          name: VOICE_SPOKEN_SECTION,
+          text: vset.spokenPromptEnter.trim() || spokenPrompt(activeVoiceLang),
+          order: VOICE_SPOKEN_SECTION_ORDER
+        };
+        assembly.sections.push(spokenSection);
+      }
+      return next();
+    }
+    const exitLang = exitPromptPending.get(agentId);
+    if (exitLang !== void 0) {
+      exitPromptPending.delete(agentId);
+      if (vset.spokenFormat) {
+        const spokenExit = {
+          name: VOICE_SPOKEN_EXIT_SECTION,
+          text: vset.spokenPromptExit.trim() || spokenExitPrompt(exitLang),
+          order: VOICE_SPOKEN_EXIT_SECTION_ORDER
+        };
+        assembly.sections.push(spokenExit);
+      }
     }
     return next();
   });
@@ -6566,6 +6613,7 @@ function apply(ctx, config) {
             queue.cancel(sessionId);
             const previous = activeVoiceSession;
             activeVoiceSession = sessionId;
+            exitPromptPending.delete(sessionId);
             activeVoiceLang = normalizePromptLang(langRaw);
             activeTabId = tabId ?? null;
             if (ownerYieldTimer) {
@@ -6573,6 +6621,7 @@ function apply(ctx, config) {
               ownerYieldTimer = null;
             }
             if (previous && previous !== sessionId) {
+              markVoiceExit(previous);
               queue.cancel(previous);
               asr.reset(previous);
               clearTurnState(previous);
@@ -6581,6 +6630,7 @@ function apply(ctx, config) {
           } else {
             if (activeVoiceSession === sessionId || enteringToggles.has(sessionId)) toggleGen++;
             if (activeVoiceSession === sessionId) {
+              markVoiceExit(sessionId);
               activeVoiceSession = null;
               activeTabId = null;
               if (ownerYieldTimer) {

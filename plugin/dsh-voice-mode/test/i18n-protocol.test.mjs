@@ -129,6 +129,11 @@ t('中英文两版：zh 含中文、en 无中文；两版都要求用「用户�
   assert.ok(/language the user is using/i.test(P.spokenPrompt('en')))
   assert.ok(/interrupt/i.test(P.spokenPrompt('en')) && P.spokenPrompt('zh').includes('插话'))
   assert.ok(/Markdown/.test(P.spokenPrompt('en')) && /Markdown/.test(P.spokenPrompt('zh')))
+  assert.ok(CJK.test(P.spokenExitPrompt('zh')))
+  assert.ok(!CJK.test(P.spokenExitPrompt('en')))
+  assert.ok(P.spokenExitPrompt('zh').includes('退出语音模式'))
+  assert.ok(/voice mode/i.test(P.spokenExitPrompt('en')))
+  assert.ok(/Markdown/.test(P.spokenExitPrompt('en')) && /Markdown/.test(P.spokenExitPrompt('zh')))
 })
 t('normalizePromptLang：缺失/非法/旧客户端 → zh；zh* → zh；其它 → en', () => {
   for (const v of [undefined, null, '', 123, {}, 'x'.repeat(40)]) assert.equal(P.normalizePromptLang(v), 'zh', String(v))

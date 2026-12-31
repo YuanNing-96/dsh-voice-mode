@@ -97,7 +97,7 @@ t('lib/client.js 是 __ModuleLoader__ 闭包且注入全部三个槽位', () => 
   assert.ok(src.includes('window.__ModuleLoader__.load'), 'missing loader wrapper')
   for (const s of [
     'conversation.input.right',
-    'conversation.input.dock',
+    'conversation.input.overlay',
     'shell.overlay',
     'settings.plugin.item',
     'voice-mode',

@@ -110,6 +110,8 @@ If the editor refuses insertion, the attachment changes during recognition, or a
 | `wakeWord` | empty (off) | Standby wake word (e.g. `你好小D`, 3–4 chars recommended): active in `toggle` standby only, can be spoken continuously with the command (prefix stripped), resets to standby after each utterance or barge-in |
 | `toolBeep` | `false` | Play a short subtle beep when the agent invokes a tool (off by default) |
 | `spokenFormat` | `true` | Inject a spoken-style prompt ("short natural sentences, no Markdown formatting") into active voice-mode replies only; **applies live** |
+| `spokenPromptEnter` | empty (built-in) | Prompt injected when entering voice conversation; leave empty to use the built-in default in the current UI language; **applies live** |
+| `spokenPromptExit` | empty (built-in) | Prompt injected before the next reply after leaving voice conversation; leave empty to use the built-in default; **applies live** |
 | `senseVoice` | `true` | Re-transcribe finalized segments with SenseVoice for punctuation and ITN (disabling saves ~228 MB of model downloads and uses streaming zipformer only) |
 | `senseITN` | `true` | SenseVoice inverse text normalization (normalizes spoken numbers, dates, and currencies) |
 | `streamingDraft` | `true` | Show the streaming draft; `false` shows no text while speaking (non-streaming final) |

@@ -294,6 +294,8 @@ export interface VoiceSettingsValue {
   shortcut: string
   composerShortcut: string
   spokenFormat: boolean
+  spokenPromptEnter: string
+  spokenPromptExit: string
   streamingAsrModel: StreamingAsrModel
   senseVoice: boolean
   streamingDraft: boolean
@@ -360,6 +362,8 @@ export interface Config {
   shortcut: string
   composerShortcut: string
   spokenFormat: boolean
+  spokenPromptEnter: string
+  spokenPromptExit: string
   streamingAsrModel: StreamingAsrModel
   senseVoice: boolean
   streamingDraft: boolean

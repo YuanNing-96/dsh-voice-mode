@@ -110,6 +110,8 @@ dsh plugin --profile web add .
 | `wakeWord` | 空（关） | 待机唤醒词（如「你好小D」，建议 3–4 字）：仅在 `toggle` 模式空闲待机时生效，可与指令连说并自动剥离词头，每句断句或打断后回到待机 |
 | `toolBeep` | `false` | 模型调用工具时是否播放轻提示音（默认关） |
 | `spokenFormat` | `true` | 仅为当前活跃语音会话注入「口语化短句、不输出 Markdown 排版符号」提示词；**即时生效** |
+| `spokenPromptEnter` | 空（内置默认） | 进入语音对话时注入的提示词；留空使用当前界面语言的内置默认文本；**即时生效** |
+| `spokenPromptExit` | 空（内置默认） | 退出语音对话后下一条回复前注入的提示词；留空使用内置默认文本；**即时生效** |
 | `senseVoice` | `true` | 定稿是否使用 SenseVoice 重译补标点与逆文本归一化（关闭可省约 228MB 模型下载，仅跑流式识别） |
 | `senseITN` | `true` | SenseVoice 逆文本归一化开关（将口语数字、日期、金额转为规范书面格式） |
 | `streamingDraft` | `true` | 是否显示流式草稿；`false` 时识别过程中不出文字（非流式定稿） |

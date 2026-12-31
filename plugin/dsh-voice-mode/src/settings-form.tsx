@@ -28,6 +28,7 @@ function presetVoiceLabel(full: string): string {
 import { getRuntimeBoot, subscribeRuntimeBoot } from './runtime-boot.ts'
 import { asTtsEngineKind, isCloudEngine, isThirdPartyEngine, TTS_ENGINE_KINDS, type TtsEngineKind } from './engine-kind.ts'
 import { resolvePresetVoice } from './voice-resolution.ts'
+import { spokenExitPrompt, spokenPrompt, type PromptLang } from './prompts.ts'
 import { computePendingFields } from './effective-pending.ts'
 import { REPLACEMENTS_MAX_PAYLOAD_BYTES, replacementsPayloadBytes } from './asr-replacements.ts'
 import { formatShortcutForDisplay } from './mic-gesture.ts'
@@ -545,6 +546,89 @@ function TextField({
         if (e.key === 'Enter') commit()
       }}
     />
+  )
+}
+
+/**
+ * 口语化提示词编辑框：空值显示内置默认文本，失焦保存；
+ * 与默认文本相同的内容也存空串，保证切换界面语言后默认文本仍能跟随。
+ */
+function PromptEditor({
+  score,
+  field,
+  value,
+  fallback,
+  label,
+  summary,
+}: {
+  score: ScopeController
+  field: string
+  value: unknown
+  fallback: string
+  label: string
+  summary: string
+}): React.ReactElement {
+  const custom = typeof value === 'string' && value.trim() ? value : ''
+  const effective = custom || fallback
+  const [draft, setDraft] = useState(effective)
+  useEffect(() => {
+    setDraft(effective)
+    // 默认文本跟随界面语言；仅在值/默认文本变化时刷新，不覆盖用户正在输入的内容。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value, fallback])
+  const commit = (): void => {
+    const next = draft.trim() === fallback.trim() ? '' : draft
+    if (next !== custom) void score.set(field, next)
+  }
+  return (
+    <details
+      style={{
+        margin: '2px 0 6px',
+        padding: '8px 10px',
+        border: `1px solid ${t.border}`,
+        borderRadius: 10,
+        background: 'var(--dsw-alias-bg-layer-2)',
+      }}
+    >
+      <summary style={{ cursor: 'pointer', fontSize: 12.5, color: t.label, fontWeight: 500 }}>{summary}</summary>
+      <textarea
+        aria-label={label}
+        value={draft}
+        rows={6}
+        onChange={(e) => setDraft(e.target.value)}
+        onBlur={commit}
+        style={{
+          ...inputStyle,
+          width: '100%',
+          maxWidth: 'none',
+          minHeight: 140,
+          marginTop: 8,
+          resize: 'vertical',
+          fontFamily: 'inherit',
+          lineHeight: '20px',
+        }}
+      />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 6 }}>
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(fallback)
+            void score.set(field, '')
+          }}
+          style={{
+            border: `1px solid ${t.border}`,
+            background: 'transparent',
+            color: t.label,
+            borderRadius: 6,
+            padding: '3px 10px',
+            fontSize: 11.5,
+            cursor: 'pointer',
+          }}
+        >
+          {tr('promptResetDefault')}
+        </button>
+      </div>
+    </details>
   )
 }
 
@@ -3026,6 +3110,7 @@ export function VoiceSettingsCard({
   const inputModeProvider = value.finalProvider === 'openai' ? 'openai' : 'local'
   const voiceMode: 'both' | 'input' | 'read' =
     value.voiceMode === 'input' ? 'input' : value.voiceMode === 'read' ? 'read' : 'both'
+  const promptLang: PromptLang = activeLocale().startsWith('zh') ? 'zh' : 'en'
   const setInputMode = (mode: 'streaming' | 'nonstreaming' | 'hybrid'): void => {
     const provider = mode === 'streaming' ? 'streaming' : inputModeProvider
     void Promise.all([
@@ -3464,6 +3549,25 @@ export function VoiceSettingsCard({
                 <Row name="spokenFormat" desc={tr('descSpokenFormat')}>
                   <CheckRow field="spokenFormat" checked={value.spokenFormat !== false} score={scope} />
                 </Row>
+                <PromptEditor
+                  score={scope}
+                  field="spokenPromptEnter"
+                  value={value.spokenPromptEnter}
+                  fallback={spokenPrompt(promptLang)}
+                  label={tr('spokenPromptEnterLabel')}
+                  summary={tr('spokenPromptEnterSummary')}
+                />
+                <PromptEditor
+                  score={scope}
+                  field="spokenPromptExit"
+                  value={value.spokenPromptExit}
+                  fallback={spokenExitPrompt(promptLang)}
+                  label={tr('spokenPromptExitLabel')}
+                  summary={tr('spokenPromptExitSummary')}
+                />
+                <div style={{ fontSize: 11.5, lineHeight: '17px', color: t.term, padding: '0 0 6px' }}>
+                  {tr('spokenPromptHint')}
+                </div>
                 <Row name="highlightEnabled" desc={tr('descHighlight')}>
                   <CheckRow field="highlightEnabled" checked={value.highlightEnabled !== false} score={scope} />
                 </Row>

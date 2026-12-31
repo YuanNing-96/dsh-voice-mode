@@ -2,7 +2,7 @@
  * dsh-voice-mode client half：语音模式入口、采音引擎与状态条。
  *
  * 入口（Q12）：输入框工具排麦克风按钮（conversation.input.right）+ 全局
- * Ctrl+Shift+V；激活后输入框上方常驻状态条（conversation.input.dock）。
+ * Ctrl+Shift+V；激活后状态浮窗挂在输入框卡片左上角边框（conversation.input.overlay）。
  * 全局单活（Q9）：host 为真相源 + SSE mode 广播纠正多标签页漂移；切换会话/
  * 被抢占自动让出（Q11）。打字即退出（Q13 双通道不混入）。
  * 输入链路（§8.3）：持续聆听 -> 端点判定（host Silero VAD 优先，静音 1500ms 兜底）-> partial 轮询
@@ -797,10 +797,12 @@ export function apply(ctx: any): void {
     ),
   )
 
-  injectSlot('conversation.input.dock', () =>
+  // 状态浮窗挂在输入框卡片内（conversation.input.overlay 的容器贴卡片顶边），
+  // 由组件绝对定位到左上角边框上；不再放在卡片下方的 dock 行。
+  injectSlot('conversation.input.overlay', () =>
     ctx.slots.register(
       {
-        name: 'conversation.input.dock',
+        name: 'conversation.input.overlay',
         id: 'voice-mode-status',
         order: 10,
         inject: (): VoiceSlotActions => ({ bus }),
@@ -7014,7 +7016,18 @@ export function VoiceStatusPill({ bus, sessionId }: StatusBarProps): React.React
       : 'var(--dsw-alias-state-success-primary, #2ea043)'
   const detail = b.ui.error || b.ui.notice || stateText
   return (
-    <div data-dshvm="status-pill-wrap" style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+    <div
+      data-dshvm="status-pill-wrap"
+      style={{
+        position: 'absolute',
+        top: 0,
+        left: 10,
+        zIndex: 30,
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'flex-start',
+      }}
+    >
       <button
         type="button"
         data-dshvm="status-pill"
@@ -7034,6 +7047,8 @@ export function VoiceStatusPill({ bus, sessionId }: StatusBarProps): React.React
           fontSize: 11.5,
           lineHeight: '16px',
           cursor: 'pointer',
+          // 卡片顶边是 overlay 容器的 top=0；按钮上移半高，中心正好落在左上边框上。
+          transform: 'translateY(-50%)',
           boxShadow: '0 1px 3px rgba(0, 0, 0, 0.06)',
         }}
       >
@@ -7051,7 +7066,7 @@ export function VoiceStatusPill({ bus, sessionId }: StatusBarProps): React.React
           role="region"
           aria-label={t('statusPillDetail')}
           style={{
-            marginTop: 6,
+            marginTop: 16,
             maxWidth: 'min(360px, 80vw)',
             padding: '9px 11px',
             borderRadius: 10,
